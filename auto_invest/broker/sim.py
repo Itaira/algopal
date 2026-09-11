@@ -100,6 +100,8 @@ class SimBroker:
     # ---------- orders ----------
     async def submit_bracket(self, req: OrderRequest) -> BrokerOrder:
         validate_entry(req)
+        if req.symbol not in self.prices and req.ref_price:
+            self.prices[req.symbol] = float(req.ref_price)
         oid = uuid.uuid4().hex[:16]
         order = BrokerOrder(id=oid, request=req)
         self.orders[oid] = order

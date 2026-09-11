@@ -271,6 +271,11 @@ class Repo:
                 q = q.where(m.PositionRow.strategy == strategy)
             return [self._pos_dict(r) for r in s.execute(q).scalars().all()]
 
+    def open_positions_symbol(self, symbol: str) -> list[dict]:
+        with self.Session() as s:
+            q = select(m.PositionRow).where(m.PositionRow.closed.is_(None), m.PositionRow.symbol == symbol)
+            return [self._pos_dict(r) for r in s.execute(q).scalars().all()]
+
     def closed_positions(self, strategy: str | None = None, n: int = 500) -> list[dict]:
         with self.Session() as s:
             q = select(m.PositionRow).where(m.PositionRow.closed.is_not(None)).order_by(m.PositionRow.closed.desc()).limit(n)

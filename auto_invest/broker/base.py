@@ -45,6 +45,7 @@ class OrderRequest:
     take_profit: float | None = None     # bracket child: target
     strategy: str = ""
     tif: str = "day"
+    ref_price: float | None = None       # last known price (SimBroker fallback when no quote yet)
     meta: dict = field(default_factory=dict)
 
 

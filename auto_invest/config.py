@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     universe_size: int = 60
     auto_start: bool = True
     data_provider: Literal["yf", "fake"] = "yf"
+    daily_execution: Literal["next_open", "immediate"] = "next_open"
 
     # Infra
     data_dir: Path = Path("data")
