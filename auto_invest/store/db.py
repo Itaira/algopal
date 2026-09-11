@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from .models import Base
 
@@ -16,7 +17,10 @@ def init_db(path: Path | str) -> Engine:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
         url = f"sqlite+pysqlite:///{p}"
-    engine = create_engine(url, future=True, connect_args={"check_same_thread": False})
+    kwargs = {"connect_args": {"check_same_thread": False}}
+    if str(path) == ":memory:":
+        kwargs["poolclass"] = StaticPool  # one shared connection so every thread sees the same in-memory DB
+    engine = create_engine(url, future=True, **kwargs)
 
     @event.listens_for(engine, "connect")
     def _pragmas(dbapi_conn, _):

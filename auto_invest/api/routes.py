@@ -1,0 +1,268 @@
+"""REST control API. Everything the dashboard shows or changes goes through here."""
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, Request
+
+from ..risk.profile import PROFILES
+from ..strategies.registry import all_strategies
+from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, ProfileUpdate
+
+router = APIRouter(prefix="/api")
+
+
+def _orch(request: Request):
+    return request.app.state.orch
+
+
+def _repo(request: Request):
+    return request.app.state.repo
+
+
+def status_payload(app_state) -> dict:
+    orch, repo = app_state.orch, app_state.repo
+    snap = orch.snapshot()
+    positions = []
+    for p in repo.open_positions():
+        px = orch.price(p["symbol"], p["avg_price"])
+        positions.append(p | dict(price=px, unrealized=(px - p["avg_price"]) * p["qty"],
+                                  unrealized_pct=(px / p["avg_price"] - 1) if p["avg_price"] else 0.0,
+                                  notional=px * p["qty"]))
+    return dict(status=snap, positions=positions, logs=repo.latest_logs(40),
+                ts=datetime.now(UTC).isoformat())
+
+
+@router.get("/status")
+def get_status(request: Request):
+    return status_payload(request.app.state)
+
+
+@router.get("/account")
+async def get_account(request: Request):
+    a = await _orch(request).broker.get_account()
+    return dict(cash=a.cash, equity=a.equity, buying_power=a.buying_power, mode=a.mode)
+
+
+@router.get("/positions")
+def get_positions(request: Request):
+    return status_payload(request.app.state)["positions"]
+
+
+@router.get("/orders")
+def get_orders(request: Request, status: str | None = None, n: int = 200):
+    return _repo(request).orders(status=status, n=n)
+
+
+@router.get("/trades")
+def get_trades(request: Request, n: int = 300, strategy: str | None = None):
+    rows = _repo(request).closed_positions(strategy=strategy, n=n)
+    for r in rows:
+        r["pnl_pct"] = (r["exit_price"] / r["avg_price"] - 1) if r.get("exit_price") and r["avg_price"] else None
+    return rows
+
+
+@router.get("/equity")
+def get_equity(request: Request, limit: int = 3000):
+    return _repo(request).equity_curve(limit=limit)
+
+
+@router.get("/stats")
+def get_stats(request: Request):
+    """Per-strategy realized statistics from closed positions."""
+    repo, orch = _repo(request), _orch(request)
+    out = {}
+    for key in list(all_strategies()):
+        closed = repo.closed_positions(strategy=key, n=2000)
+        pnls = [c["realized_pnl"] or 0.0 for c in closed]
+        wins = [p for p in pnls if p > 0]
+        losses = [p for p in pnls if p <= 0]
+        openp = repo.open_positions(strategy=key)
+        unreal = sum((orch.price(p["symbol"], p["avg_price"]) - p["avg_price"]) * p["qty"] for p in openp)
+        out[key] = dict(trades=len(pnls), realized=sum(pnls), unrealized=unreal, open=len(openp),
+                        win_rate=(len(wins) / len(pnls)) if pnls else None,
+                        profit_factor=(sum(wins) / -sum(losses)) if losses and sum(losses) < 0 else None,
+                        expectancy=(sum(pnls) / len(pnls)) if pnls else None,
+                        weight=orch.allocations.get(key, 0.0))
+    return out
+
+
+@router.get("/agents")
+def get_agents(request: Request):
+    return _orch(request).snapshot()["agents"]
+
+
+@router.post("/agents/{name}/{action}")
+async def agent_action(name: str, action: str, request: Request):
+    orch = _orch(request)
+    agent = next((a for a in orch.agents if a.name == name), None)
+    if agent is None:
+        raise HTTPException(404, f"unknown agent {name}")
+    if action == "pause":
+        agent.pause("by user")
+    elif action == "resume":
+        agent.resume()
+    elif action == "run":
+        agent.trigger()
+    elif action == "enable":
+        orch.set_agent_enabled(name, True)
+    elif action == "disable":
+        orch.set_agent_enabled(name, False)
+    else:
+        raise HTTPException(400, f"unknown action {action}")
+    return agent.status()
+
+
+@router.put("/agents/{name}")
+def agent_toggle(name: str, body: AgentToggle, request: Request):
+    orch = _orch(request)
+    if name not in orch.strategy_agents:
+        raise HTTPException(404, f"unknown strategy agent {name}")
+    orch.set_agent_enabled(name, body.enabled)
+    return orch.strategy_agents[name].status()
+
+
+@router.get("/strategies")
+def get_strategies(request: Request):
+    orch = _orch(request)
+    return [s.describe() | {"weight": orch.allocations.get(k, 0.0), "enabled": orch.agent_enabled(k)}
+            for k, s in orch.strategies.items()]
+
+
+@router.get("/settings")
+def get_settings(request: Request):
+    orch = _orch(request)
+    return dict(profile=orch.profile.to_dict(), profiles={k: v.to_dict() for k, v in PROFILES.items()},
+                allocations=orch.allocations, mode=orch.settings.mode_label, broker=orch.settings.broker,
+                sentiment_model=orch.settings.sentiment_model,
+                sentiment_scorer=getattr(orch.research.scorer, "name", "?"),
+                daily_execution=orch.settings.daily_execution, data_provider=orch.settings.data_provider,
+                live_allowed=orch.settings.is_live_allowed)
+
+
+@router.put("/settings/profile")
+def put_profile(body: ProfileUpdate, request: Request):
+    orch = _orch(request)
+    data = body.model_dump(exclude_none=True)
+    if "name" in data and data["name"] not in PROFILES and data["name"] != "custom":
+        raise HTTPException(400, f"unknown profile {data['name']}")
+    if data.get("name") in PROFILES and len(data) == 1:
+        prof = orch.set_profile(data["name"])
+    else:
+        merged = orch.profile.to_dict() | data
+        if data.get("name") in PROFILES:
+            merged = PROFILES[data["name"]].to_dict() | {k: v for k, v in data.items() if k != "name"}
+        merged["name"] = data.get("name") or ("custom" if len(data) else orch.profile.name)
+        if merged["name"] in PROFILES and any(merged[k] != PROFILES[merged["name"]].to_dict()[k] for k in data if k != "name"):
+            merged["name"] = "custom"
+        prof = orch.set_profile(merged)
+    return prof.to_dict()
+
+
+@router.put("/settings/allocations")
+def put_allocations(body: AllocationUpdate, request: Request):
+    return _orch(request).set_allocations(body.allocations)
+
+
+@router.post("/kill")
+async def kill(request: Request, flatten: bool = True):
+    return await _orch(request).kill(flatten=flatten, reason="manual kill switch (dashboard)")
+
+
+@router.post("/resume")
+async def resume(request: Request):
+    return await _orch(request).resume()
+
+
+@router.get("/watchlist")
+def get_watchlist(request: Request):
+    return _repo(request).get_watchlist()
+
+
+@router.get("/news")
+def get_news(request: Request, n: int = 60, symbol: str | None = None):
+    return _repo(request).recent_news(n=n, symbol=symbol)
+
+
+@router.get("/signals")
+def get_signals(request: Request, n: int = 100):
+    return _repo(request).recent_signals(n=n)
+
+
+@router.get("/sentiment/{symbol}")
+def get_sentiment(symbol: str, request: Request):
+    orch = _orch(request)
+    return dict(symbol=symbol, score=orch.sentiment(symbol), veto=orch.veto(symbol),
+                negative_3d=_repo(request).negative_headlines(symbol, 3))
+
+
+@router.get("/forecast/{symbol}")
+def get_forecast(symbol: str, request: Request):
+    repo = _repo(request)
+    return dict(symbol=symbol, garch=repo.get_forecast(symbol, "garch"), fan=repo.get_forecast(symbol, "fan"),
+                note="Descriptive, not predictive: volatility is forecastable, direction is not.")
+
+
+@router.get("/bars/{symbol}")
+def get_bars(symbol: str, request: Request, interval: str = "1d", limit: int = 400):
+    orch = _orch(request)
+    symbol = symbol.upper()
+    if interval == "1d":
+        df = orch.provider.get_daily([symbol], years=2).get(symbol)
+    else:
+        df = orch.provider.get_intraday([symbol], interval=interval, days=10).get(symbol)
+    if df is None or df.empty:
+        raise HTTPException(404, f"no bars for {symbol}")
+    df = df.tail(limit)
+    bars = [dict(time=int(t.timestamp()), open=float(r.open), high=float(r.high), low=float(r.low),
+                 close=float(r.close), volume=float(r.volume)) for t, r in df.iterrows()]
+    repo = _repo(request)
+    markers = []
+    for p in repo.closed_positions(n=500) + repo.open_positions():
+        if p["symbol"] != symbol:
+            continue
+        markers.append(dict(time=int(datetime.fromisoformat(p["opened"]).replace(tzinfo=UTC).timestamp()),
+                            side="buy", price=p["avg_price"], strategy=p["strategy"]))
+        if p.get("closed"):
+            markers.append(dict(time=int(datetime.fromisoformat(p["closed"]).replace(tzinfo=UTC).timestamp()),
+                                side="sell", price=p["exit_price"], strategy=p["strategy"], reason=p["exit_reason"]))
+    pos = repo.open_positions_symbol(symbol)
+    return dict(symbol=symbol, interval=interval, bars=bars, markers=markers,
+                stop=pos[0]["stop"] if pos else None, target=pos[0]["target"] if pos else None)
+
+
+@router.get("/backtests")
+def get_backtests(request: Request):
+    return _repo(request).get_backtests()
+
+
+@router.post("/backtests/run")
+async def run_backtest(body: BacktestRequest, request: Request):
+    from ..backtest.__main__ import run_one
+
+    orch, repo = _orch(request), _repo(request)
+    keys = list(all_strategies()) if body.strategy == "all" else [body.strategy]
+    if any(k not in all_strategies() for k in keys):
+        raise HTTPException(400, f"unknown strategy {body.strategy}")
+    out_dir = Path("reports/backtests")
+    loop = asyncio.get_event_loop()
+    results = {}
+    for k in keys:
+        try:
+            payload = await loop.run_in_executor(None, run_one, k, orch.provider, repo, body.years, body.symbols,
+                                                 orch.profile, out_dir)
+            results[k] = payload["metrics"]
+        except Exception as e:  # noqa: BLE001
+            results[k] = {"error": str(e)}
+    return results
+
+
+@router.get("/health")
+def health(request: Request):
+    orch = _orch(request)
+    stale = [a.name for a in orch.agents
+             if a.state == "running" and a.last_ok and datetime.now(UTC).replace(tzinfo=None) - a.last_ok
+             > timedelta(seconds=max(a.interval_s * 3, 600))]
+    return dict(ok=not stale, stale_agents=stale, broker_connected=orch.broker.is_connected)
