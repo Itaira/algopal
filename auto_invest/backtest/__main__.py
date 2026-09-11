@@ -85,8 +85,8 @@ def main(argv=None):
     for k in keys:
         try:
             run_one(k, provider, repo, args.years, symbols, profile, Path(args.out))
-        except Exception as e:  # noqa: BLE001
-            log.exception("backtest %s failed: %s", k, e)
+        except Exception as e:
+            log.exception("backtest %s failed", k)
 
 
 if __name__ == "__main__":

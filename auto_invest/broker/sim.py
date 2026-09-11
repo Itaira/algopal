@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 
 from ..store.repo import Repo
-from .base import (Account, BrokerOrder, BrokerPosition, OrderRequest, validate_entry)
+from .base import Account, BrokerOrder, BrokerPosition, OrderRequest, validate_entry
 
 
 def _now() -> datetime:

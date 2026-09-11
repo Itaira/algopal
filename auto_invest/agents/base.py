@@ -48,7 +48,7 @@ class BaseAgent:
         if self._task:
             try:
                 await asyncio.wait_for(self._task, timeout=10)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
+            except (TimeoutError, asyncio.CancelledError):
                 self._task.cancel()
         self.state = "stopped"
         self.log("stopped")
@@ -89,7 +89,7 @@ class BaseAgent:
                 self.repo.add_agent_run(self.name, started, True, self.last_message)
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 self.errors += 1
                 self.consecutive_errors += 1
                 self.last_error = f"{type(e).__name__}: {e}"
@@ -108,7 +108,7 @@ class BaseAgent:
         self._wake.clear()
         try:
             await asyncio.wait_for(self._wake.wait(), timeout=seconds)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
 
     async def run_once(self) -> str | None:  # pragma: no cover - abstract
@@ -119,8 +119,8 @@ class BaseAgent:
         getattr(log, level.lower() if level != "WARN" else "warning")("[%s] %s", self.name, message)
         try:
             self.repo.add_log(self.name, message, level)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            log.debug("could not persist log line: %s", e)
 
     def status(self) -> dict:
         return dict(name=self.name, state=self.state, interval=self.interval_s, runs=self.runs, errors=self.errors,

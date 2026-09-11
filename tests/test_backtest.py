@@ -4,7 +4,7 @@ import pandas as pd
 from auto_invest.backtest import metrics, monte_carlo, walk_forward
 from auto_invest.backtest.engine import BacktestEngine
 from auto_invest.risk.profile import RiskProfile
-from auto_invest.strategies.base import Context, ExitInstruction, Signal, Strategy, last_ts
+from auto_invest.strategies.base import ExitInstruction, Signal, Strategy, last_ts
 
 
 def bars(closes, opens=None):

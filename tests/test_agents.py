@@ -1,7 +1,5 @@
 import asyncio
-from datetime import date
 
-import pandas as pd
 import pytest
 
 from auto_invest.agents import market_hours

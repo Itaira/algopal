@@ -3,8 +3,8 @@ Signals computed on bar t are executed on bar t+1 by the backtester and by the l
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import pandas as pd
 

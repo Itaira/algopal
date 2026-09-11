@@ -35,7 +35,7 @@ class Repo:
         self.Session = make_session_factory(engine)
 
     @classmethod
-    def from_path(cls, path) -> "Repo":
+    def from_path(cls, path) -> Repo:
         return cls(init_db(path))
 
     # ---------------- bars ----------------

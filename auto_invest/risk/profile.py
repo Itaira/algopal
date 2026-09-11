@@ -28,13 +28,13 @@ class RiskProfile:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, d: dict) -> "RiskProfile":
+    def from_dict(cls, d: dict) -> RiskProfile:
         base = PROFILES.get(d.get("name", "moderate"), PROFILES["moderate"]).to_dict()
         base.update({k: v for k, v in d.items() if k in base})
         return cls(**base)
 
     @classmethod
-    def from_name(cls, name: str) -> "RiskProfile":
+    def from_name(cls, name: str) -> RiskProfile:
         if name not in PROFILES:
             raise ValueError(f"unknown risk profile {name!r}; choose from {list(PROFILES)}")
         return RiskProfile(**PROFILES[name].to_dict())

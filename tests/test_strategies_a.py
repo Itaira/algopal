@@ -6,8 +6,8 @@ import pandas as pd
 from auto_invest.backtest.engine import BacktestEngine
 from auto_invest.data.fake_provider import FakeProvider
 from auto_invest.strategies.base import Context, PositionView, is_month_start
-from auto_invest.strategies.registry import get_strategy
 from auto_invest.strategies.regime_etf import RegimeETF, regime_flag, regime_series
+from auto_invest.strategies.registry import get_strategy
 from auto_invest.strategies.rsi2_reversion import RSI2Reversion
 from auto_invest.strategies.xs_momentum import CrossSectionalMomentum
 

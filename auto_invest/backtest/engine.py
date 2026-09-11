@@ -159,10 +159,10 @@ class BacktestEngine:
                     self._close(sym, float(bar["open"]), ts, p.pending_exit)
                     continue
                 if float(bar["low"]) <= p.stop:
-                    self._close(sym, p.stop if float(bar["open"]) > p.stop else float(bar["open"]), ts, "stop")
+                    self._close(sym, min(float(bar["open"]), p.stop), ts, "stop")
                     continue
                 if p.target is not None and float(bar["high"]) >= p.target:
-                    self._close(sym, p.target if float(bar["open"]) < p.target else float(bar["open"]), ts, "target")
+                    self._close(sym, max(float(bar["open"]), p.target), ts, "target")
                     continue
                 if p.hold_max_bars is not None and p.bars_held >= p.hold_max_bars:
                     self._close(sym, float(bar["close"]), ts, "time")
@@ -186,7 +186,7 @@ class BacktestEngine:
             # 3) compute new signals on this bar (execute next bar)
             if i >= warm:
                 ctx = self._ctx(ts)
-                if len(self.positions) < self.profile.max_positions and (ctx.regime_on or True):
+                if len(self.positions) < self.profile.max_positions:
                     view = {}
                     for sym, df in self.bars.items():
                         if ts not in df.index or sym in self.positions:
@@ -198,7 +198,7 @@ class BacktestEngine:
                     if view:
                         try:
                             sigs = self.strategy.signals(view, ctx)
-                        except Exception as e:  # noqa: BLE001
+                        except Exception as e:
                             raise RuntimeError(f"{self.strategy.key}.signals failed at {ts}: {e}") from e
                         sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
                         sigs.sort(key=lambda s: -s.strength)
@@ -224,7 +224,7 @@ class BacktestEngine:
         regime_on = True
         if self.regime is not None and len(self.regime):
             v = self.regime.asof(ts)
-            regime_on = bool(v) if v == v else True
+            regime_on = bool(v) if not pd.isna(v) else True
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
                        held=set(self.positions), max_new=self.max_new, sentiment=self.sentiment)
 

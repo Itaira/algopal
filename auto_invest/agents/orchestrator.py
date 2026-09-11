@@ -6,7 +6,6 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 
-import numpy as np
 import pandas as pd
 
 from ..broker.sim import SimBroker
@@ -114,7 +113,7 @@ class Orchestrator:
                 continue
             ro = other["close"].pct_change().iloc[-60:]
             c = r.corr(ro)
-            if c == c:
+            if not np.isnan(c):
                 out.append(float(c))
         return out
 

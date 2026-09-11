@@ -7,7 +7,7 @@ import pandas as pd
 
 def compute(equity: pd.Series, trades: pd.DataFrame, periods_per_year: int = 252) -> dict:
     eq = equity.dropna()
-    out: dict = {"n_trades": int(len(trades))}
+    out: dict = {"n_trades": len(trades)}
     if len(eq) < 2:
         return out | dict(cagr=0.0, sharpe=0.0, sortino=0.0, max_drawdown=0.0, total_return=0.0,
                           win_rate=0.0, profit_factor=0.0, expectancy=0.0, avg_hold_bars=0.0)
@@ -22,7 +22,7 @@ def compute(equity: pd.Series, trades: pd.DataFrame, periods_per_year: int = 252
     dd = eq / eq.cummax() - 1
     out.update(total_return=float(total), cagr=float(cagr), sharpe=sharpe, sortino=sortino,
                max_drawdown=float(dd.min()), volatility=float(sd * np.sqrt(periods_per_year)) if sd else 0.0,
-               start=str(eq.index[0].date()), end=str(eq.index[-1].date()), bars=int(len(eq)))
+               start=str(eq.index[0].date()), end=str(eq.index[-1].date()), bars=len(eq))
     if len(trades):
         pnl = trades["pnl"]
         wins, losses = pnl[pnl > 0], pnl[pnl <= 0]

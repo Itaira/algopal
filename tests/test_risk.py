@@ -5,8 +5,13 @@ import pytest
 from auto_invest.risk.circuit_breaker import CircuitBreaker, PortfolioState
 from auto_invest.risk.profile import PROFILES, RiskProfile
 from auto_invest.risk.sizing import half_kelly, kelly_from_trades, size_position
-from auto_invest.risk.stops import (breakeven_stop, chandelier_stop, initial_stop, time_stop_hit,
-                                    update_trailing)
+from auto_invest.risk.stops import (
+    breakeven_stop,
+    chandelier_stop,
+    initial_stop,
+    time_stop_hit,
+    update_trailing,
+)
 
 
 def test_profiles_and_roundtrip():

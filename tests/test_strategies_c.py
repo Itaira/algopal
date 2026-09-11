@@ -22,7 +22,6 @@ def intraday(sessions=16, open_vol=3e5, opening=None, cut=2, spike_at=None):
     for d in days:
         stamps.extend(pd.date_range(d + pd.Timedelta(hours=13, minutes=30), periods=BARS, freq="5min"))
     idx = pd.DatetimeIndex(stamps, tz="UTC")
-    n = len(idx)
     df = pd.DataFrame({"open": 50.0, "high": 50.5, "low": 49.5, "close": 50.05, "volume": 1e5}, index=idx)
     first = (sessions - 1) * BARS
     opening = opening or {"open": 50.0, "high": 50.6, "low": 49.9, "close": 50.5}
