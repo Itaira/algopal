@@ -1,0 +1,236 @@
+"""Event-driven daily/intraday backtester with next-bar execution, bracket stops on high/low,
+slippage + commission, and RiskEngine sizing. Conservative: when a bar hits both stop and target,
+the stop is assumed to fill."""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+import pandas as pd
+
+from ..risk.profile import RiskProfile
+from ..risk.sizing import size_position
+from ..strategies.base import Context, PositionView, Strategy
+from . import metrics as m
+
+
+@dataclass
+class BTPosition:
+    symbol: str
+    qty: int
+    entry: float
+    stop: float
+    target: float | None
+    opened: pd.Timestamp
+    initial_risk: float
+    highest: float
+    bars_held: int = 0
+    hold_max_bars: int | None = None
+    exit_at_close: bool = False
+    meta: dict = field(default_factory=dict)
+    pending_exit: str | None = None
+
+
+@dataclass
+class BacktestReport:
+    strategy: str
+    equity: pd.Series
+    trades: pd.DataFrame
+    metrics: dict
+    params: dict
+    config: dict
+
+    def to_dict(self, max_points: int = 1500) -> dict:
+        eq = self.equity
+        if len(eq) > max_points:
+            step = math.ceil(len(eq) / max_points)
+            eq = eq.iloc[::step]
+        return dict(strategy=self.strategy, metrics=self.metrics, params=self.params, config=self.config,
+                    equity=[[str(t.date()) if self.config.get("timeframe") == "daily" else t.isoformat(), float(v)]
+                            for t, v in eq.items()],
+                    trades=self.trades.tail(300).assign(
+                        opened=lambda d: d["opened"].astype(str), closed=lambda d: d["closed"].astype(str)
+                    ).to_dict(orient="records") if len(self.trades) else [])
+
+
+class BacktestEngine:
+    def __init__(self, strategy: Strategy, bars: dict[str, pd.DataFrame], profile: RiskProfile | None = None,
+                 starting_cash: float = 100_000.0, slippage: float = 0.0005, commission: float = 0.005,
+                 min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
+                 sentiment=None, max_new_per_bar: int = 5):
+        self.strategy = strategy
+        self.bars = {s: df for s, df in bars.items() if df is not None and len(df) > strategy.warmup_bars}
+        self.profile = profile or RiskProfile.from_name("moderate")
+        self.cash = starting_cash
+        self.start_cash = starting_cash
+        self.slip = slippage
+        self.comm = commission
+        self.min_comm = min_commission
+        self.regime = regime  # optional Series[bool] indexed by ts
+        self.window = window or max(strategy.warmup_bars + 60, 320)
+        self.sentiment = sentiment or (lambda s: 0.0)
+        self.max_new = max_new_per_bar
+        self.positions: dict[str, BTPosition] = {}
+        self.pending: list = []
+        self.trades: list[dict] = []
+        self.equity_curve: list[tuple[pd.Timestamp, float]] = []
+
+    # ---- helpers ----
+    def _commission(self, qty: int) -> float:
+        return max(self.min_comm, qty * self.comm)
+
+    def _timeline(self) -> pd.DatetimeIndex:
+        idx = pd.DatetimeIndex(sorted(set().union(*[df.index for df in self.bars.values()])))
+        return idx
+
+    def _equity(self, ts) -> float:
+        val = self.cash
+        for sym, p in self.positions.items():
+            df = self.bars[sym]
+            px = df["close"].asof(ts) if ts >= df.index[0] else p.entry
+            val += p.qty * (px if not np.isnan(px) else p.entry)
+        return val
+
+    def _close(self, sym: str, px: float, ts, reason: str):
+        p = self.positions.pop(sym)
+        fill = px * (1 - self.slip)
+        comm = self._commission(p.qty)
+        self.cash += fill * p.qty - comm
+        pnl = (fill - p.entry) * p.qty - comm - p.meta.get("entry_comm", 0.0)
+        self.trades.append(dict(symbol=sym, opened=p.opened, closed=ts, entry=p.entry, exit=fill, qty=p.qty,
+                                pnl=pnl, ret=pnl / max(p.meta.get("equity_at_entry", self.start_cash), 1),
+                                r_multiple=(fill - p.entry) / p.initial_risk if p.initial_risk > 0 else 0.0,
+                                bars_held=p.bars_held, reason=reason))
+
+    def _open(self, sig, px: float, ts):
+        equity = self._equity(ts)
+        qty = size_position(equity, px, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
+        if qty <= 0:
+            return
+        fill = px * (1 + self.slip)
+        comm = self._commission(qty)
+        cost = fill * qty + comm
+        if cost > self.cash:
+            qty = int((self.cash - comm) // fill)
+            if qty <= 0:
+                return
+            cost = fill * qty + self._commission(qty)
+        self.cash -= cost
+        self.positions[sig.symbol] = BTPosition(symbol=sig.symbol, qty=qty, entry=fill, stop=sig.stop,
+                                                target=sig.target, opened=ts, initial_risk=fill - sig.stop,
+                                                highest=fill, hold_max_bars=sig.hold_max_bars,
+                                                exit_at_close=sig.exit_at_close,
+                                                meta={"entry_comm": self._commission(qty), "equity_at_entry": equity,
+                                                      "initial_risk": fill - sig.stop, **sig.meta})
+
+    # ---- main loop ----
+    def run(self) -> BacktestReport:
+        timeline = self._timeline()
+        warm = self.strategy.warmup_bars
+        for i, ts in enumerate(timeline):
+            # 1) execute pending entries at this bar's open
+            for sig in self.pending:
+                df = self.bars.get(sig.symbol)
+                if df is None or ts not in df.index or sig.symbol in self.positions:
+                    continue
+                bar = df.loc[ts]
+                if sig.entry_type == "market":
+                    self._open(sig, float(bar["open"]), ts)
+                elif sig.entry_type == "stop" and float(bar["high"]) >= sig.entry_price:
+                    self._open(sig, max(float(bar["open"]), sig.entry_price), ts)
+            self.pending = []
+
+            # 2) manage open positions on this bar: stops/targets on high/low, then strategy exits
+            for sym in list(self.positions):
+                p = self.positions[sym]
+                df = self.bars[sym]
+                if ts not in df.index:
+                    continue
+                bar = df.loc[ts]
+                if p.opened == ts:
+                    # entered this bar: only a same-bar stop can hit (conservative), no target
+                    if float(bar["low"]) <= p.stop:
+                        self._close(sym, min(p.stop, float(bar["close"])) if float(bar["open"]) > p.stop else float(bar["open"]), ts, "stop")
+                    continue
+                p.bars_held += 1
+                p.highest = max(p.highest, float(bar["high"]))
+                if p.pending_exit:
+                    self._close(sym, float(bar["open"]), ts, p.pending_exit)
+                    continue
+                if float(bar["low"]) <= p.stop:
+                    self._close(sym, p.stop if float(bar["open"]) > p.stop else float(bar["open"]), ts, "stop")
+                    continue
+                if p.target is not None and float(bar["high"]) >= p.target:
+                    self._close(sym, p.target if float(bar["open"]) < p.target else float(bar["open"]), ts, "target")
+                    continue
+                if p.hold_max_bars is not None and p.bars_held >= p.hold_max_bars:
+                    self._close(sym, float(bar["close"]), ts, "time")
+                    continue
+                if p.exit_at_close and self._is_session_end(df, ts):
+                    self._close(sym, float(bar["close"]), ts, "moc")
+                    continue
+                pos_view = PositionView(symbol=sym, strategy=self.strategy.key, qty=p.qty, avg_price=p.entry,
+                                        stop=p.stop, target=p.target, opened=p.opened, bars_held=p.bars_held,
+                                        highest=p.highest, meta=p.meta)
+                loc = df.index.get_loc(ts)
+                hist = df.iloc[max(0, loc + 1 - self.window): loc + 1]
+                ctx = self._ctx(ts)
+                instr = self.strategy.manage(pos_view, hist, ctx)
+                if instr:
+                    if instr.new_stop is not None and instr.new_stop > p.stop:
+                        p.stop = float(instr.new_stop)
+                    if instr.exit:
+                        p.pending_exit = instr.reason
+
+            # 3) compute new signals on this bar (execute next bar)
+            if i >= warm:
+                ctx = self._ctx(ts)
+                if len(self.positions) < self.profile.max_positions and (ctx.regime_on or True):
+                    view = {}
+                    for sym, df in self.bars.items():
+                        if ts not in df.index or sym in self.positions:
+                            continue
+                        loc = df.index.get_loc(ts)
+                        if loc + 1 < warm:
+                            continue
+                        view[sym] = df.iloc[max(0, loc + 1 - self.window): loc + 1]
+                    if view:
+                        try:
+                            sigs = self.strategy.signals(view, ctx)
+                        except Exception as e:  # noqa: BLE001
+                            raise RuntimeError(f"{self.strategy.key}.signals failed at {ts}: {e}") from e
+                        sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
+                        sigs.sort(key=lambda s: -s.strength)
+                        room = self.profile.max_positions - len(self.positions)
+                        self.pending = sigs[: min(room, ctx.max_new)]
+            self.equity_curve.append((ts, self._equity(ts)))
+
+        # close everything at the end for accounting
+        last = timeline[-1]
+        for sym in list(self.positions):
+            df = self.bars[sym]
+            self._close(sym, float(df["close"].iloc[-1]), last, "end")
+        equity = pd.Series(dict(self.equity_curve)).sort_index()
+        trades = pd.DataFrame(self.trades)
+        ppy = 252 if self.strategy.timeframe == "daily" else 252 * 78
+        return BacktestReport(strategy=self.strategy.key, equity=equity, trades=trades,
+                              metrics=m.compute(equity, trades, ppy), params=self.strategy.params,
+                              config=dict(starting_cash=self.start_cash, slippage=self.slip, commission=self.comm,
+                                          profile=self.profile.name, symbols=sorted(self.bars),
+                                          timeframe=self.strategy.timeframe))
+
+    def _ctx(self, ts) -> Context:
+        regime_on = True
+        if self.regime is not None and len(self.regime):
+            v = self.regime.asof(ts)
+            regime_on = bool(v) if v == v else True
+        return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
+                       held=set(self.positions), max_new=self.max_new, sentiment=self.sentiment)
+
+    @staticmethod
+    def _is_session_end(df: pd.DataFrame, ts) -> bool:
+        loc = df.index.get_loc(ts)
+        if loc + 1 >= len(df):
+            return True
+        return df.index[loc + 1].date() != ts.date()
