@@ -1,0 +1,68 @@
+import pytest
+
+from auto_invest.broker.base import MissingStopError, OrderRequest
+from auto_invest.broker.sim import SimBroker
+from auto_invest.store.repo import Repo
+
+
+def mk(cash=100_000.0):
+    repo = Repo.from_path(":memory:")
+    b = SimBroker(repo, starting_cash=cash)
+    b.set_prices({"AAA": 100.0})
+    return repo, b
+
+
+async def test_bracket_buy_costs_and_stop_fill():
+    repo, b = mk()
+    o = await b.submit_bracket(OrderRequest("AAA", 100, "buy", stop_loss=95, take_profit=110, strategy="t"))
+    assert o.status == "filled" and o.filled_price == pytest.approx(100.05)
+    assert b.cash == pytest.approx(100_000 - 100.05 * 100 - 1.0)
+    assert len(repo.open_positions()) == 1
+    acct = await b.get_account()
+    assert acct.equity == pytest.approx(b.cash + 100 * 100.0)
+    fills = b.on_bar("AAA", {"open": 99, "high": 99.5, "low": 94, "close": 94.5})
+    assert len(fills) == 1 and fills[0].role == "stop"
+    assert fills[0].filled_price == pytest.approx(94.5 * (1 - 0.0005))  # gapped through: fills at close
+    assert repo.open_positions() == [] and repo.closed_positions()[0]["exit_reason"] == "stop"
+
+
+async def test_target_fill_and_stop_priority():
+    _, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, take_profit=110))
+    fills = b.on_bar("AAA", {"open": 100, "high": 111, "low": 99, "close": 110.5})
+    assert fills[0].role == "target" and fills[0].filled_price == pytest.approx(110 * (1 - 0.0005))
+    _, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, take_profit=110))
+    fills = b.on_bar("AAA", {"open": 100, "high": 111, "low": 94, "close": 100})
+    assert fills[0].role == "stop"  # conservative: stop wins when both are hit
+
+
+async def test_entry_without_stop_is_refused():
+    _, b = mk()
+    with pytest.raises(MissingStopError):
+        await b.submit_bracket(OrderRequest("AAA", 10, "buy"))
+    o = await b.submit_bracket(OrderRequest("AAA", 10_000, "buy", stop_loss=95))
+    assert o.status == "rejected" and "insufficient" in o.reason
+
+
+async def test_buy_stop_entry_fills_when_crossed():
+    _, b = mk()
+    o = await b.submit_bracket(OrderRequest("AAA", 10, "buy", order_type="stop", stop_price=102, stop_loss=97))
+    assert o.status == "working"
+    b.set_prices({"AAA": 101})
+    assert b.process_working_orders() == []
+    b.set_prices({"AAA": 103})
+    fills = b.process_working_orders()
+    assert len(fills) == 1 and fills[0].filled_price == pytest.approx(103 * 1.0005)
+
+
+async def test_restart_restores_positions_and_cash():
+    repo, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, strategy="s"))
+    cash = b.cash
+    b2 = SimBroker(repo, starting_cash=1.0)
+    assert b2.cash == cash and "AAA" in b2.positions and b2.positions["AAA"]["stop"] == 95
+    assert await b2.update_stop("AAA", 98)
+    assert repo.open_positions()[0]["stop"] == 98
+    out = await b2.flatten_all("kill")
+    assert len(out) == 1 and b2.positions == {}
