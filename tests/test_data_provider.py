@@ -67,3 +67,21 @@ def test_universe_cache(tmp_path):
         raise RuntimeError("offline")
 
     assert len(load_universe(tmp_path, fetch=boom)) == 450 + len(ETFS)  # served from cache
+
+
+def test_yfinance_provider_incremental_refresh(monkeypatch):
+    repo = Repo.from_path(":memory:")
+    prov = YFinanceProvider(repo, daily_ttl_hours=0)  # every call refreshes
+    fake = FakeProvider(seed=4)
+    starts = []
+
+    def fake_download(symbols, interval, start=None, period=None):
+        starts.append(start)
+        return {s: fake.get_daily([s], years=1)[s] for s in symbols}
+
+    monkeypatch.setattr(prov, "_download", fake_download)
+    prov.get_daily(["AAPL"], years=1)
+    prov.get_daily(["AAPL"], years=1)  # second call: cached bars exist -> incremental window, no tz error
+    assert len(starts) == 2 and starts[1] > starts[0] and starts[1].tzinfo is None
+    prov.get_daily(["AAPL", "MSFT"], years=1)  # a new symbol in the batch forces full history again
+    assert starts[2] < starts[1]
