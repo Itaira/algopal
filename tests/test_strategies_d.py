@@ -47,7 +47,7 @@ def orb_frame(n=4, open_vol=3e5, opening=None, cut=5, spike_at=None):
 
 
 def test_orb_v2_fires_once_on_completed_opening_range():
-    sigs = ORBv2().signals({"AAA": orb_frame()}, Context())
+    sigs = ORBv2(stop_mode="atr_frac").signals({"AAA": orb_frame()}, Context())
     assert len(sigs) == 1
     s = sigs[0]
     assert s.symbol == "AAA" and s.side == "long" and s.entry_type == "stop" and s.target is None

@@ -27,9 +27,28 @@ def regime_series(spy: pd.DataFrame) -> pd.Series:
     return (spy["close"] > sma(spy["close"], 200)) & (spy["close"].pct_change(252) > 0)
 
 
+def parse_params(text: str | None) -> dict:
+    """--params "k=v,k2=v2" with numeric/bool coercion."""
+    out: dict = {}
+    for part in (text or "").split(","):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        v = v.strip()
+        if v.lower() in ("true", "false"):
+            out[k.strip()] = v.lower() == "true"
+        else:
+            try:
+                out[k.strip()] = int(v) if v.lstrip("-").isdigit() else float(v)
+            except ValueError:
+                out[k.strip()] = v
+    return out
+
+
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
-            out_dir: Path, walk: bool = True, interval: str | None = None) -> dict:
-    strat = get_strategy(key)
+            out_dir: Path, walk: bool = True, interval: str | None = None, params: dict | None = None,
+            tag: str = "") -> dict:
+    strat = get_strategy(key, **(params or {}))
     settings = get_settings()
     if symbols is None:
         uni = load_universe(get_settings().data_dir)
@@ -63,8 +82,9 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
                                        avg_day_pnl=float(daily.mean()), worst_day=float(daily.min()),
                                        best_day=float(daily.max()), trades_per_day=float(len(trades) / max(1, daily.shape[0])))
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / f"{key}.json").write_text(json.dumps(payload, default=str))
-    repo.save_backtest(key, payload)
+    name = f"{key}{('__' + tag) if tag else ''}"
+    (out_dir / f"{name}.json").write_text(json.dumps(payload, default=str))
+    repo.save_backtest(name, payload)
     log.info("%s: %s", key, {k: round(v, 3) if isinstance(v, float) else v for k, v in rep.metrics.items()})
     return payload
 
@@ -80,6 +100,8 @@ def main(argv=None):
     r.add_argument("--profile", default=None)
     r.add_argument("--out", default="reports/backtests")
     r.add_argument("--interval", default=None, help="intraday bar size for 1m/5m strategies (1m: 7 days, 5m: 59 days)")
+    r.add_argument("--params", default=None, help='strategy parameter overrides, e.g. "stop_mode=or_low,stop_atr_mult=1.0"')
+    r.add_argument("--tag", default="", help="suffix for the report name when testing variants")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -96,7 +118,8 @@ def main(argv=None):
     keys = list(all_strategies()) if args.strategy == "all" else [args.strategy]
     for k in keys:
         try:
-            run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval)
+            run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval,
+                    params=parse_params(args.params), tag=args.tag)
         except Exception as e:
             log.exception("backtest %s failed", k)
 

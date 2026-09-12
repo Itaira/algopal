@@ -58,6 +58,89 @@ VWAP-loss exit, flatten at 15:55 ET. Entries allowed 9:35–10:30 only.
 ≥ $10, ADV ≥ $10M, not vetoed by sentiment. Enter next open, stop at the gap-day low (max 15%), chandelier
 3×ATR, exit if price closes below the gap-day low, 20-bar time stop.
 
+## Fast intraday strategies (v2, 1-minute bars, flat by 15:55 ET)
+
+Rules from [research-intraday.md](research-intraday.md). All long-only. Candle patterns (pin bar, two-bar and
+three-bar reversals, engulfing, hammer, morning star) are entry *triggers* used only inside a VWAP / relative
+volume / time-of-day context gate, because the intraday evidence for patterns on their own is negative.
+
+| Key | Name | Evidence | Default slice | Research |
+|---|---|---|---|---|
+| orb_v2 | Opening Range Breakout v2 (stocks in play) | moderate | 10% | §3 |
+| noise_band_momentum | Intraday noise-band momentum on SPY/QQQ, VWAP trail | moderate | 10% | §2 |
+| last30_momentum | Last-30-minute market momentum on SPY/QQQ | moderate | 5% | §6 |
+| gap_fill | Small gap fill with 15-minute confirmation | moderate | 5% | §5 |
+| vwap_pullback | VWAP first pullback on active names, candle trigger | weak | 5% | §2, §4, §1 |
+| intraday_reversal | Reversal candle at the −2σ VWAP band on range days | weak | 3% | §1 |
+
+**orb_v2** — universe from the stocks-in-play scanner (price ≥ $5, ADV ≥ 1M shares, ATR14 ≥ $0.50); opening
+range = first 5 minutes; opening candle must be green and not a doji; opening RVOL ≥ 1 vs the prior 14
+sessions; top 20 by RVOL. Buy-stop at OR high + $0.01, valid until 15:30; stop = entry − 0.10×ATR14
+(`stop_mode="or_low"` puts it under the opening-range low); no target; market-on-close. Partial/breakeven/
+trailing are available as parameters and off by default, following the research on exits.
+
+**noise_band_momentum** — SPY/QQQ. For each minute of day, σ = mean absolute move from the open over the
+prior sessions; upper band = max(open, prior close) × (1 + σ). Long when a 5-minute check closes above the
+band (09:35–15:30); stop at max(VWAP, lower band); size scaled to a 2% daily volatility target; exit when the
+close falls back below max(VWAP, band) or at the close; stop trails to VWAP.
+
+**last30_momentum** — SPY/QQQ. At 15:30 go long if the first half-hour return (10:00 close vs prior close)
+is positive and larger than half of the expected half-hour noise; stop 0.3%; market-on-close.
+
+**gap_fill** — gap down of at most 0.30×ATR14 (and at least 0.1%), no earnings within a day, no negative
+news, first 15-minute candle closes back toward the prior close. Market entry, target = prior close, stop
+0.6×ATR14 below, time stop 11:00 ET.
+
+**vwap_pullback** — cumulative RVOL ≥ 2, price above a rising VWAP, ADX(14) > 25 on 1-minute bars, a pullback
+to within 0.10×ATR14 of VWAP that held, and a bullish reversal candle on the last bar (score ≥ 0.6). Buy-stop
+above the trigger bar, valid 3 bars; stop under the trigger low (or 0.30×ATR); half off at +1R and stop to
+breakeven; stop trails to VWAP; exit after 3 closes below VWAP; no-progress time stop (0.5R in 30 bars).
+Skips 11:30–13:30.
+
+**intraday_reversal** — range day only (opening-range and gap small vs ATR), cumulative RVOL ≤ 1.5, last bar
+pierces the −2σ VWAP band and closes back above it, bullish reversal candle, volume ≥ 1.5× the prior 20
+bars. Market entry, target VWAP, stop 0.5σ beyond the band, 30-bar time stop, at most 2 trades per name
+per session.
+
+Fast-layer risk (per profile): 0.5% risk per trade, 3 open positions and 25 entries per agent per day, a
+per-agent daily loss cap of 1.5% of equity that pauses entries for the session. The previous `orb_stocks_in_play`
+(5-minute) agent stays registered at 0% weight for comparison backtests.
+
+### Intraday backtest results (real data, 5-minute bars, 59 sessions)
+
+Generated 2026-09-12 with `python -m auto_invest.backtest run --strategy <key> --interval 5m` on 42 sessions
+(2026-07-15 to 2026-09-11) of 5-minute yfinance bars, moderate profile, 0.05% slippage + $0.005/share.
+Stops are evaluated on bar lows, so on 5-minute bars tight stops are hit more often than they would be on a
+1-minute stream; treat these as a stress test, not the live expectation.
+
+| Strategy (variant) | Trades | Trades/day | Win % | Profit factor | Avg R | Profitable days | Total return |
+|---|---|---|---|---|---|---|---|
+| orb_v2, stop 0.10×ATR (paper) | 70 | 2.8 | 11% | 0.37 | −0.93 | 8/25 | −1.6% |
+| orb_v2, stop at OR low (**new default**) | 70 | 2.8 | 41% | 0.82 | −0.13 | 8/25 | −0.6% |
+| orb_v2, stop 1.0×ATR | 70 | 2.8 | 44% | 0.66 | −0.10 | 8/25 | −1.4% |
+| noise_band_momentum | 15 | 2.1 | 13% | 0.06 | −0.29 | 0/7 | −0.2% |
+| last30_momentum | 27 | 1.5 | 15% | 0.05 | −0.33 | 2/18 | −0.3% |
+| gap_fill | 87 | 3.3 | 45% | 0.37 | −0.05 | 9/26 | −0.9% |
+| vwap_pullback | 22 | 1.4 | 64% | 1.43 | 0.00 | 10/16 | +0.2% |
+| intraday_reversal | 10 | 1.4 | 40% | 0.84 | 0.00 | 4/7 | −0.0% |
+
+### Reading the intraday results
+
+- **Nothing here is proven yet.** Six weeks of 5-minute bars is far below the research go-live gate
+  (≥ 500 trades over ≥ 3 years of 1-minute data). Only `vwap_pullback` was positive, on 22 trades.
+- **Tight stops are the killer on coarse bars.** The paper's 0.10×ATR ORB stop produced an 11% win rate;
+  moving the stop under the opening-range low lifts it to 41% with a profit factor near 0.8. The OR-low stop
+  is now the default; both variants stay one parameter away (`stop_mode`, `stop_atr_mult`).
+- **Index-ETF strategies (noise band, last-30) lost on almost every trade** in this window. Their published
+  edge is a few basis points per day and needs sub-minute fills; with 5-minute bars and 0.05% slippage the
+  costs dominate. They stay at small slices for paper collection only.
+- **Costs and sample size**: at 1–3 trades per day per agent, the fast layer can produce the 500-trade sample
+  the research demands within a few months of paper trading; the dashboard's fast-layer panel tracks it.
+- **Recommendation**: run the fast layer on paper with the default 3–10% slices, connect IBKR streaming for
+  1-minute (or 5-second) bars, and re-run `--interval 1m` backtests once IBKR history is available. Do not
+  give any intraday agent more capital until its live paper expectancy after costs is positive over ≥ 200
+  trades.
+
 ## Adding a strategy
 
 1. Subclass `Strategy` in a new module; set `key`, `name`, `timeframe`, `default_weight`, `evidence`,

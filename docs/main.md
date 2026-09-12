@@ -7,7 +7,9 @@ enforces daily-loss and drawdown limits, and a web dashboard shows state and con
 **Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added: 1-minute bar
 streams (yfinance polling or IBKR real-time), a stocks-in-play scanner at the open, six 1-minute strategies
 with candle-pattern triggers inside VWAP/volume/time context, fast exits (partials, breakeven, trailing,
-time stops, MOC) and per-agent day caps. Runs on demo money (SimBroker) by default. Interactive Brokers
+time stops, MOC) and per-agent day caps. Intraday backtests on six weeks of 5-minute data are not yet
+positive (see strategies.md); the fast layer runs on paper at small slices until it earns capital. Runs on
+demo money (SimBroker) by default. Interactive Brokers
 adapter built and gated behind two explicit flags; never enabled unless the user asks.
 
 ## Documents

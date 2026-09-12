@@ -9,7 +9,9 @@ Rules (long-only, one session = one ET calendar day of the UTC index):
 - Liquidity filters: last close >= min_price; daily ATR(14) (from session OHLC of completed sessions, in
   dollars) >= min_atr.
 - Rank candidates by RVOL, keep the top `top_n` (and at most ctx.max_new).
-- Entry: buy-stop at OR high + 0.01. Stop: `stop_mode="atr_frac"` -> entry - stop_atr_mult * daily ATR
+- Entry: buy-stop at OR high + 0.01. Default stop_mode is "or_low" (the 2026-09 5-minute backtest showed the
+  paper's 0.10xATR stop is hit by noise on coarse bars: 11% win rate vs 41% with the OR-low stop).
+  Stop: `stop_mode="atr_frac"` -> entry - stop_atr_mult * daily ATR
   (paper: 10% of ATR14); `stop_mode="or_low"` -> OR low - 0.01. Either way the stop is forced to be at
   least min_stop_pct below the entry. No target; flat at the close (exit_at_close=True). The fast-exit
   fields (partial_at_r, breakeven_at_r, trail_atr_k) are OFF by default per research section 7 (no credible
@@ -58,7 +60,7 @@ class ORBv2(Strategy):
     @classmethod
     def default_params(cls) -> dict:
         return dict(or_minutes=5, rvol_lookback=14, min_rvol=1.0, top_n=20, min_price=5.0, min_atr=0.50,
-                    stop_mode="atr_frac", stop_atr_mult=0.10, min_stop_pct=0.002, entry_until="15:30",
+                    stop_mode="or_low", stop_atr_mult=0.10, min_stop_pct=0.002, entry_until="15:30",
                     doji_frac=0.05, partial_at_r=None, partial_fraction=0.5, breakeven_at_r=None,
                     trail_atr_k=None, trail_atr_len=14, exit_at_close=True, entry_valid_bars=None,
                     atr_lookback=14)
