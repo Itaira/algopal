@@ -38,6 +38,7 @@ def _row(is_sh, oos_sh, n=50, err=None):
 
 def test_recommend_rules():
     assert optimize.recommend([_row(0.5, 0.3), _row(0.9, 0.4), _row(1.2, -0.1)])[0] == 1
+    assert "weak" in optimize.recommend([_row(0.1, 0.3), _row(0.3, 0.4)])[1]
     assert optimize.recommend([_row(0.5, 0.3), _row(0.9, 0.2)])[0] is None       # worse OOS than baseline
     assert optimize.recommend([_row(0.5, 0.3), _row(0.9, 0.5, n=5)])[0] is None  # too few trades
     idx, reason = optimize.recommend([_row(1.5, 0.6), _row(0.9, 0.7)])

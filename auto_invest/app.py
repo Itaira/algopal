@@ -69,7 +69,8 @@ def create_app(settings: Settings | None = None, repo: Repo | None = None, provi
 
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(DASHBOARD_DIR / "index.html")
+        # never cache the page itself: it names the current hashed bundles
+        return FileResponse(DASHBOARD_DIR / "index.html", headers={"Cache-Control": "no-cache"})
 
     # Built React app (web/ -> vite build). Hashed files live under /assets.
     assets = DASHBOARD_DIR / "assets"

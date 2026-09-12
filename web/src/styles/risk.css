@@ -1,0 +1,24 @@
+/* ---------- Risk page ---------- */
+
+/* profile picker */
+.profile-panel-head { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-bottom: var(--s-4); }
+.profile-seg button:last-child { cursor: default; opacity: 0.5; }
+.profile-seg button:last-child[aria-pressed="true"] {
+  opacity: 1; background: var(--bg-3); color: var(--text-2); border: 1px dashed var(--line-2);
+}
+.active-col { color: var(--accent); }
+
+/* limits editor */
+.error-note { color: var(--down); font-size: var(--fs-12); margin-top: 4px; }
+
+/* intraday limits (read-only) */
+.intraday-value { font-size: var(--fs-13); color: var(--text-1); font-variant-numeric: tabular-nums; }
+
+/* capital allocation bar */
+.cap-bar { display: flex; height: 14px; border-radius: 4px; overflow: hidden; gap: 1px; background: var(--bg-1); }
+.cap-bar-seg { height: 100%; border: 0; padding: 0; min-width: 2px; }
+.cap-bar-seg:hover, .cap-bar-seg:focus-visible { background: var(--accent) !important; outline: none; }
+.cap-bar-remainder { height: 100%; background: var(--bg-inset); }
+.cap-legend { display: flex; justify-content: space-between; font-size: var(--fs-12); color: var(--text-3); margin-top: 6px; }
+.alloc-input { width: 84px; }
+.alloc-total { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; padding: var(--s-3) var(--s-5); border-top: 1px solid var(--line); font-size: var(--fs-13); }

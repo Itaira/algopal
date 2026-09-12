@@ -1,0 +1,27 @@
+/* ---------- Research page ---------- */
+
+/* sortable table headers */
+.sort-th { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.sort-th:hover { color: var(--text-1); }
+.sort-th svg { color: var(--accent); flex: none; }
+
+/* sharpe ranking bars */
+.sharpe-list { display: grid; gap: 8px; }
+.sharpe-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr 56px; align-items: center; gap: var(--s-3); font-size: var(--fs-13); }
+.sharpe-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.sharpe-track { display: grid; grid-template-columns: 1fr 2px 1fr; align-items: center; height: 14px; }
+.sharpe-neg, .sharpe-pos { display: flex; height: 8px; }
+.sharpe-neg { justify-content: flex-end; }
+.sharpe-zero { width: 2px; height: 14px; background: var(--line-2); justify-self: center; }
+.sharpe-bar { height: 100%; border-radius: 3px; min-width: 2px; }
+.sharpe-bar.up { background: var(--up); }
+.sharpe-bar.down { background: var(--down); }
+.sharpe-row .val { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* run backtest panel */
+.run-row { display: flex; gap: var(--s-4); align-items: flex-end; flex-wrap: wrap; }
+.run-field { display: grid; gap: 4px; font-size: var(--fs-12); color: var(--text-2); }
+.run-field select.input { width: 260px; }
+.run-field input.input { width: 100px; }
+.run-status { display: flex; align-items: center; gap: var(--s-2); color: var(--text-2); font-size: var(--fs-12); margin: 0; }
+.run-status svg { color: var(--accent); flex: none; }

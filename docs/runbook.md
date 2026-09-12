@@ -40,6 +40,20 @@ process + volume for `data/`) once the strategies earn capital. Vercel/Cloudflar
 the agents, WebSocket and SQLite need one long-running process. Before any public deploy the API and
 WebSocket need authentication, which does not exist yet.
 
+## Dashboard development
+
+The built dashboard is committed, so running the bot needs no Node. To change the UI:
+
+```bash
+cd web
+npm install                  # once; if vite fails with "Cannot find native binding", reinstall
+                             # @rolldown/binding-darwin-arm64 at the rolldown version (npm optional-deps bug)
+npm run dev                  # http://localhost:5173, proxies /api and /ws to the running bot on :8000
+npm run build                # typecheck + build into auto_invest/dashboard (reload open tabs)
+```
+
+An open tab that was loaded before a rebuild reloads itself when it asks for a removed code chunk.
+
 ## Backtests
 
 ```bash

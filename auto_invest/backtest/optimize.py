@@ -35,6 +35,7 @@ log = logging.getLogger("optimize")
 MODES = {"quick": dict(symbols=30, cap=12), "thorough": dict(symbols=80, cap=24)}
 IS_FRACTION = 0.7
 MIN_IS_TRADES = 20
+WEAK_SHARPE = 0.5
 
 
 def _norm(v):
@@ -104,8 +105,12 @@ def recommend(rows: list[dict]) -> tuple[int | None, str]:
     if best == 0:
         return None, "Your current settings ranked best in-sample and held up out of sample. Keep them."
     r = rows[best]
-    return best, (f"Best in-sample Sharpe ({r['is']['sharpe']:.2f}) among candidates that also held up out of sample "
-                  f"(out-of-sample Sharpe {r['oos']['sharpe']:.2f} vs {base_oos:.2f} for the current settings).")
+    msg = (f"Best in-sample Sharpe ({r['is']['sharpe']:.2f}) among candidates that also held up out of sample "
+           f"(out-of-sample Sharpe {r['oos']['sharpe']:.2f} vs {base_oos:.2f} for the current settings).")
+    if (r["is"]["sharpe"] or 0.0) < WEAK_SHARPE:
+        msg += (f" The in-sample Sharpe is below {WEAK_SHARPE}, so the evidence is weak: treat this as a small tilt, "
+                "not proof, and watch it on paper before relying on it.")
+    return best, msg
 
 
 # ---------------- worker process ----------------

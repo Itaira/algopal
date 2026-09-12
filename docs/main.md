@@ -4,13 +4,13 @@ An agentic paper-trading platform for US stocks. A manager agent orchestrates sc
 forecast and fourteen strategy agents (eight swing, six fast intraday) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
-**Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added: 1-minute bar
-streams (yfinance polling or IBKR real-time), a stocks-in-play scanner at the open, six 1-minute strategies
-with candle-pattern triggers inside VWAP/volume/time context, fast exits (partials, breakeven, trailing,
-time stops, MOC) and per-agent day caps. Intraday backtests on six weeks of 5-minute data are not yet
-positive (see strategies.md); the fast layer runs on paper at small slices until it earns capital. Runs on
-demo money (SimBroker) by default. Interactive Brokers
-adapter built and gated behind two explicit flags; never enabled unless the user asks.
+**Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added (1-minute streams,
+stocks-in-play scanner, six 1-minute strategies, fast exits, day caps; intraday backtests not yet positive).
+**Dashboard v3**: a React control room (see [dashboard.md](dashboard.md)) that explains every bot in plain
+English with a live rulebook, shows each bot's watched symbols on candle charts with its own indicators,
+exposes every parameter with explanations, and optimizes parameters with an honest in/out-of-sample split.
+Runs locally on demo money (SimBroker); hosting plan is local first, then Railway (see runbook.md).
+Interactive Brokers adapter built and gated behind two explicit flags; never enabled unless the user asks.
 
 ## Documents
 
@@ -20,10 +20,11 @@ adapter built and gated behind two explicit flags; never enabled unless the user
 | [strategies.md](strategies.md) | All strategies (8 swing + 6 intraday): rules, parameters, evidence, backtest results |
 | [risk.md](risk.md) | Risk profiles, sizing, stops, circuit breaker ladder, kill switch |
 | [broker.md](broker.md) | SimBroker costs/fills; IBKR adapter, paper vs live gating |
-| [dashboard.md](dashboard.md) | Dashboard sections, controls, API endpoints, WebSocket |
+| [dashboard.md](dashboard.md) | React control room: pages, visual system, optimizer, parameter metadata, API |
 | [runbook.md](runbook.md) | Install, configure, run, backtest, test, troubleshoot |
 | [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
+| [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
 | [superpowers/specs/2026-09-11-auto-invest-design.md](superpowers/specs/2026-09-11-auto-invest-design.md) | Approved design spec |
 | [superpowers/plans/2026-09-11-auto-invest-v1.md](superpowers/plans/2026-09-11-auto-invest-v1.md) | Implementation plan (v1) |
@@ -49,13 +50,19 @@ uv run pytest -q
 - **Risk fails closed.** No entry without a stop; breaker halts on daily loss / drawdown; per-agent
   drawdown cap pauses an agent; kill switch flattens everything and persists the halt across restarts.
 - **Claude for news** (`claude-opus-5` default, configurable) with automatic rule-based fallback.
-- **One process.** FastAPI + asyncio agents + static dashboard. No cloud dependency.
+- **One process.** FastAPI + asyncio agents + the built React dashboard. No cloud dependency; Node is only
+  needed to rebuild the dashboard.
+- **Explained and editable bots.** Every strategy parameter has metadata (`param_meta.py`) and every
+  strategy a plain-English rulebook (`explain.py`), both enforced by tests. Edits persist and apply live.
+- **Optimizer never auto-applies.** It recommends only settings that hold up out of sample; the user saves.
 
 ## Layout
 
 ```
 auto_invest/   config, store (SQLite), data (yfinance/fake, indicators, patterns, universe), risk, broker,
-               strategies, backtest, forecast, sentiment, agents, api, dashboard, app.py
+               strategies (+ param_meta, explain), backtest (+ optimize), forecast, sentiment, agents, api,
+               dashboard (built output), app.py
+web/           React + TypeScript source of the dashboard (Vite); npm run build -> auto_invest/dashboard
 tests/         pytest suite (unit + integration with FakeProvider/SimBroker)
 docs/          this documentation
 reports/       backtest outputs (gitignored)

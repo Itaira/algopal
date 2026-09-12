@@ -2,6 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { useRoute, href } from "./lib/router";
 import { Shell } from "./components/Shell";
 import { Toasts } from "./components/toast";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Empty, Skeleton } from "./components/ui";
 import { useStrategies } from "./lib/hooks";
 import { AGENT_LABEL } from "./lib/format";
@@ -62,7 +63,7 @@ export function App() {
   return (
     <>
       <Shell title={title} crumb={crumb}>
-        <Suspense fallback={<div className="page"><Skeleton rows={6} /></div>}>{page}</Suspense>
+        <ErrorBoundary key={r.path.join("/")}><Suspense fallback={<div className="page"><Skeleton rows={6} /></div>}>{page}</Suspense></ErrorBoundary>
       </Shell>
       <Toasts />
     </>

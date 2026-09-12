@@ -246,7 +246,9 @@ dialog.dialog[open] { animation: pop var(--t-med) var(--ease-out); }
   .nav a span { display: none; }
   .nav a { padding-inline: 10px; }
   .top { grid-column: 1; grid-row: 1; padding-inline: var(--s-4); gap: var(--s-2); }
-  .top .hide-narrow { display: none; }
+  .top .hide-narrow, .top .crumb { display: none; }
+  .top-title { overflow: hidden; }
+  .top-title h1 { overflow: hidden; text-overflow: ellipsis; }
   .main { grid-column: 1; grid-row: 3; }
   .page { padding: var(--s-4); gap: var(--s-4); }
   .stat { border-right: 0; border-bottom: 1px solid var(--line); }

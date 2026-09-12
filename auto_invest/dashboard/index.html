@@ -1,132 +1,18 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>auto-invest control</title>
-<link rel="stylesheet" href="/static/style.css">
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.8/dist/lightweight-charts.standalone.production.js"></script>
-</head>
-<body>
-<header>
-  <h1>auto-invest</h1>
-  <span id="mode" class="badge">…</span>
-  <span id="market" class="badge">market</span>
-  <span id="regime" class="badge">regime</span>
-  <span id="breaker" class="badge">breaker</span>
-  <div class="tiles">
-    <div class="tile"><div class="k">Equity</div><div class="v" id="equity">–</div></div>
-    <div class="tile"><div class="k">Day P&amp;L</div><div class="v" id="daypnl">–</div></div>
-    <div class="tile"><div class="k">Drawdown</div><div class="v" id="dd">–</div></div>
-    <div class="tile"><div class="k">Cash</div><div class="v" id="cash">–</div></div>
-    <div class="tile"><div class="k">Positions</div><div class="v" id="npos">–</div></div>
-  </div>
-  <button id="kill" class="danger" title="Flatten all positions and halt every strategy agent">KILL SWITCH</button>
-  <button id="resume" class="primary" hidden>Resume trading</button>
-</header>
-
-<main>
-  <section class="span8">
-    <h2>Risk &amp; control</h2>
-    <div class="row" style="margin-bottom:10px">
-      <label>Risk profile <select id="profile">
-        <option value="conservative">Conservative</option><option value="moderate">Moderate</option>
-        <option value="aggressive">Aggressive</option><option value="custom">Custom</option></select></label>
-      <label><input type="checkbox" id="veto"> News veto</label>
-      <label><input type="checkbox" id="kelly"> Half-Kelly cap</label>
-      <button id="saveProfile" class="primary small">Apply</button>
-      <span id="profileMsg" class="muted"></span>
-    </div>
-    <div class="controls">
-      <div class="control"><label>Risk per trade <b id="v_risk"></b></label><input type="range" id="risk_per_trade" min="0.25" max="3" step="0.25"></div>
-      <div class="control"><label>Max positions <b id="v_maxpos"></b></label><input type="range" id="max_positions" min="1" max="30" step="1"></div>
-      <div class="control"><label>Daily loss limit <b id="v_daily"></b></label><input type="range" id="daily_loss_limit" min="0.5" max="8" step="0.5"></div>
-      <div class="control"><label>Drawdown: halve sizes <b id="v_halve"></b></label><input type="range" id="drawdown_halve" min="2" max="20" step="1"></div>
-      <div class="control"><label>Drawdown: halt <b id="v_halt"></b></label><input type="range" id="drawdown_halt" min="4" max="30" step="1"></div>
-      <div class="control"><label>Drawdown: hard off <b id="v_off"></b></label><input type="range" id="drawdown_hard_off" min="6" max="40" step="1"></div>
-      <div class="control"><label>Max position size <b id="v_pos"></b></label><input type="range" id="max_position_pct" min="1" max="25" step="1"></div>
-      <div class="control"><label>Max sector exposure <b id="v_sector"></b></label><input type="range" id="max_sector_pct" min="10" max="60" step="5"></div>
-    </div>
-    <div id="breakerReasons" class="reasons" style="margin-top:8px"></div>
-  </section>
-
-  <section class="span4">
-    <h2>Capital allocation (share of equity per agent)</h2>
-    <div id="alloc"></div>
-    <div class="row" style="margin-top:8px"><button id="saveAlloc" class="primary small">Save allocations</button><span id="allocMsg" class="muted"></span></div>
-  </section>
-
-  <section>
-    <h2>Agents</h2>
-    <div id="agents" class="cards"></div>
-  </section>
-
-  <section class="span6">
-    <h2>Fast intraday layer <span class="muted" id="intradayMeta"></span></h2>
-    <div class="tablewrap"><table id="fastAgents"><thead><tr><th>Agent</th><th>State</th><th class="num">Slice</th><th class="num">Trades today</th><th class="num">Open</th><th class="num">Win % today</th><th class="num">Realized today</th><th class="num">Unrealized</th></tr></thead><tbody></tbody></table></div>
-    <div class="note" id="fastNote"></div>
-  </section>
-
-  <section class="span6">
-    <h2>Stocks in play (today)</h2>
-    <div class="tablewrap"><table id="inplay"><thead><tr><th>Symbol</th><th class="num">Score</th><th class="num">RVOL</th><th class="num">Gap</th><th class="num">Price</th><th>Catalyst</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section class="span6">
-    <h2>Equity curve</h2>
-    <div id="equityChart" class="chart"></div>
-  </section>
-
-  <section class="span6">
-    <h2>Open positions</h2>
-    <div class="tablewrap"><table id="positions"><thead><tr>
-      <th>Symbol</th><th>Agent</th><th class="num">Qty</th><th class="num">Avg</th><th class="num">Last</th><th class="num">Stop</th><th class="num">Target</th><th class="num">P&amp;L</th><th class="num">%</th><th>Opened</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section class="span8">
-    <h2>Chart <span class="muted">— trades marked; dashed line = active stop</span></h2>
-    <div class="row" style="margin-bottom:8px">
-      <input type="text" id="symbol" value="SPY" size="8"> <select id="interval"><option value="1d">Daily</option><option value="5m">5-min</option><option value="1m">1-min (live stream)</option></select>
-      <button id="loadChart" class="small">Load</button>
-      <span id="chartInfo" class="muted"></span>
-    </div>
-    <div id="candles" class="chart tall"></div>
-  </section>
-
-  <section class="span4">
-    <h2>Forecast <span class="muted">— descriptive, not predictive</span></h2>
-    <div id="garch" class="muted">–</div>
-    <div class="legend"><span><i style="background:var(--s1)"></i>median</span><span><i style="background:var(--s7)"></i>25–75%</span><span><i style="background:var(--line)"></i>5–95%</span></div>
-    <div id="fanChart" class="chart" style="height:220px"></div>
-    <div class="note">Monte Carlo fan: 1,000 bootstrapped 30-day paths scaled by the GARCH(1,1) volatility forecast. Volatility is forecastable; direction is not.</div>
-  </section>
-
-  <section class="span6">
-    <h2>News &amp; sentiment</h2>
-    <div class="tablewrap"><table id="news"><thead><tr><th>Score</th><th>Symbol</th><th>Headline</th><th>Reason</th><th>When</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section class="span6">
-    <h2>Strategy statistics (realized, this account)</h2>
-    <div class="tablewrap"><table id="stats"><thead><tr><th>Strategy</th><th class="num">Weight</th><th class="num">Trades</th><th class="num">Win %</th><th class="num">PF</th><th class="num">Expectancy</th><th class="num">Realized</th><th class="num">Unrealized</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section class="span6">
-    <h2>Backtests <span class="muted">— walk-forward, costs included, survivorship-biased universe</span></h2>
-    <div class="row" style="margin-bottom:8px"><button id="runBt" class="small">Run all (5y, may take minutes)</button><span id="btMsg" class="muted"></span></div>
-    <div class="tablewrap"><table id="backtests"><thead><tr><th>Strategy</th><th class="num">CAGR</th><th class="num">Sharpe</th><th class="num">Max DD</th><th class="num">Trades</th><th class="num">Win %</th><th class="num">PF</th><th class="num">MC p95 DD</th><th>Period</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section class="span6">
-    <h2>Recent trades</h2>
-    <div class="tablewrap"><table id="trades"><thead><tr><th>Symbol</th><th>Agent</th><th class="num">Qty</th><th class="num">Entry</th><th class="num">Exit</th><th class="num">P&amp;L</th><th>Reason</th><th>Closed</th></tr></thead><tbody></tbody></table></div>
-  </section>
-
-  <section>
-    <h2>Live log</h2>
-    <div id="log" class="log"></div>
-  </section>
-</main>
-<script src="/static/app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="auto-invest: control room for the paper-trading bots" />
+    <meta name="theme-color" content="#141518" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Crect width='26' height='26' rx='6' fill='%23212227'/%3E%3Crect x='5' y='12.5' width='4' height='5' rx='1' fill='%2371737b'/%3E%3Crect x='11' y='9' width='4' height='6.5' rx='1' fill='%23a3a5ad'/%3E%3Crect x='17' y='6' width='4' height='7' rx='1' fill='%23f0993e'/%3E%3C/svg%3E" />
+    <title>auto-invest</title>
+    <script type="module" crossorigin src="/assets/index-F5YjPJYQ.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/hooks-BDMf9BYB.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-rg22D2vE.css">
+  </head>
+  <body>
+    <a class="sr-only" href="#main">Skip to content</a>
+    <div id="root"></div>
+  </body>
 </html>

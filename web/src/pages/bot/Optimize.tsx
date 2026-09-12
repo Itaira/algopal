@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle, MagicWand, MinusCircle } from "@phosphor-icons/react";
+import { CheckCircle, MagicWand, MinusCircle, WarningCircle } from "@phosphor-icons/react";
 import { api, useApi } from "../../lib/api";
 import type { OptimizeJob, OptimizeRow, StrategyDetail } from "../../lib/types";
 import { ago, duration, num, pctSigned, pct, tone } from "../../lib/format";
@@ -38,6 +38,7 @@ export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: R
   });
   const job = latest ?? null;
   const running = job && (job.status === "running" || job.status === "loading");
+  const weak = !!job?.reason.includes("evidence is weak");
   const varied = Object.entries(bot.meta).filter(([, m]) => m.opt?.length).map(([k, m]) => m.label ?? k);
 
   const start = async () => {
@@ -99,9 +100,9 @@ export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: R
         {job?.status === "cancelled" && <p className="meter-note">The last optimization was cancelled.</p>}
         {job?.status === "done" && (
           <>
-            <div className={`opt-verdict${job.recommended !== null ? " good" : ""}`}>
-              <h3>{job.recommended !== null ? <CheckCircle size={18} weight="fill" className="up" /> : <MinusCircle size={18} weight="fill" className="faint" />}
-                {job.recommended !== null ? "Found better settings" : "Keep the current settings"}</h3>
+            <div className={`opt-verdict${job.recommended !== null && !weak ? " good" : ""}`}>
+              <h3>{job.recommended !== null && !weak ? <CheckCircle size={18} weight="fill" className="up" /> : job.recommended !== null ? <WarningCircle size={18} weight="fill" style={{ color: "var(--warn)" }} /> : <MinusCircle size={18} weight="fill" className="faint" />}
+                {job.recommended === null ? "Keep the current settings" : weak ? "Slightly better settings, weak evidence" : "Found better settings"}</h3>
               <p className="meter-note">{job.reason}</p>
               <p className="faint" style={{ fontSize: "var(--fs-12)" }}>
                 Tested {job.total} combinations on {job.symbols} stocks from {job.period?.[0]} to {job.period?.[1]}. Out-of-sample period starts {job.split_date}.
