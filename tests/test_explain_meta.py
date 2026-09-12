@@ -59,3 +59,13 @@ def test_overlays_follow_params():
 def test_agents_explained():
     for name in ("manager", "scanner", "research", "forecast", "stream", "intraday_scanner"):
         assert explain.AGENTS[name]["summary"] and explain.AGENTS[name]["does"]
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_explain_placeholders_are_params(key):
+    import re
+
+    e = explain.STRATEGIES[key]
+    text = " ".join([e["summary"], e["risk"], *e["buys_when"], *e["sells_when"]])
+    for name in re.findall(r"\{(\w+)\}", text):
+        assert name in all_strategies()[key].default_params(), f"{key}: {{{name}}}"
