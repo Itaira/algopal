@@ -30,7 +30,15 @@ First start downloads ~5 years of daily bars for the universe (a few minutes wit
 scanner, research and forecast agents then populate the dashboard. Outside market hours the strategy
 agents idle (daily agents queue signals after the close).
 
-Keep it running 24/7 with launchd/systemd/pm2 or `nohup uv run python run.py &`. State survives restarts.
+Keep it running 24/7 with launchd/systemd/pm2 or `nohup uv run python run.py > data/bot.log 2>&1 &`.
+State survives restarts. The port opens only after the startup hook finishes (universe load plus the
+first scanner and forecast pass), about 60–90 s with a warm bar cache; `curl localhost:8000/api/health`
+returns `{"ok": true, ...}` once ready. Stop with `pkill -f "python run.py"`.
+
+Hosting plan (decided 2026-09-12): run locally on paper while tuning; migrate to Railway (persistent
+process + volume for `data/`) once the strategies earn capital. Vercel/Cloudflare Pages cannot host it:
+the agents, WebSocket and SQLite need one long-running process. Before any public deploy the API and
+WebSocket need authentication, which does not exist yet.
 
 ## Backtests
 
