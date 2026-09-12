@@ -7,14 +7,17 @@ import type { Bar, BarMarker, Overlay } from "../lib/types";
 import * as ind from "../lib/indicators";
 import { price as fmtPrice } from "../lib/format";
 
+// Canvas cannot read CSS variables: these mirror tokens.css. Series order is fixed (validated palette).
 export const CHART_COLORS = {
-  up: "#26a69a",
-  down: "#ef5350",
-  text: "#a3a5ad",
-  grid: "#202126",
-  line: "#2c2e34",
-  bg: "#1a1b1f",
-  series: ["#f0993e", "#7aa7f5", "#c792ea", "#e5c04b", "#9aa0a8"],
+  up: "#3ecf8e",
+  down: "#ff5d73",
+  text: "#9ba1ad",
+  grid: "rgba(255,255,255,0.045)",
+  line: "rgba(255,255,255,0.08)",
+  bg: "transparent",
+  crosshair: "rgba(255,255,255,0.28)",
+  label: "#1b1f2b",
+  series: ["#5b7ff2", "#bd8230", "#a975e0", "#22a08a"],
 };
 
 const et = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour12: false, ...opts });
@@ -88,12 +91,12 @@ export function CandleChart({ bars, intraday, overlays = [], markers = [], stop,
     if (!el) return;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: CHART_COLORS.bg }, textColor: CHART_COLORS.text, fontFamily: "Geist Variable, system-ui, sans-serif", fontSize: 11, panes: { separatorColor: CHART_COLORS.line } },
+      layout: { background: { type: ColorType.Solid, color: CHART_COLORS.bg }, textColor: CHART_COLORS.text, fontFamily: "Onest Variable, system-ui, sans-serif", fontSize: 11, panes: { separatorColor: CHART_COLORS.line } },
       grid: { vertLines: { color: CHART_COLORS.grid }, horzLines: { color: CHART_COLORS.grid } },
-      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: "#4a4c55", labelBackgroundColor: "#2a2b31" }, horzLine: { color: "#4a4c55", labelBackgroundColor: "#2a2b31" } },
-      rightPriceScale: { borderColor: CHART_COLORS.line },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { color: CHART_COLORS.crosshair, style: LineStyle.Dotted, labelBackgroundColor: CHART_COLORS.label }, horzLine: { color: CHART_COLORS.crosshair, style: LineStyle.Dotted, labelBackgroundColor: CHART_COLORS.label } },
+      rightPriceScale: { borderVisible: false },
       timeScale: {
-        borderColor: CHART_COLORS.line, timeVisible: intraday, secondsVisible: false, rightOffset: 4,
+        borderVisible: false, timeVisible: intraday, secondsVisible: false, rightOffset: 4,
         tickMarkFormatter: (t: Time) => {
           const d = new Date((t as number) * 1000);
           if (!intraday) return utcDay.format(d).replace(/, \d{4}$/, "");
@@ -122,7 +125,7 @@ export function CandleChart({ bars, intraday, overlays = [], markers = [], stop,
         color: l.color, lineWidth: l.pane === 1 ? 1 : 2, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
         priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
       }, l.pane);
-      for (const lv of l.levels ?? []) ser.createPriceLine({ price: lv, color: "#4a4c55", lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: true, title: "" });
+      for (const lv of l.levels ?? []) ser.createPriceLine({ price: lv, color: "rgba(255,255,255,0.25)", lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: true, title: "" });
       s.lines.set(l.id, ser);
     }
     if (hasRsi) chart.panes()[1]?.setHeight(110);
@@ -154,7 +157,7 @@ export function CandleChart({ bars, intraday, overlays = [], markers = [], stop,
     if (!s.candle || !chart) return;
     const t = (x: number) => x as UTCTimestamp;
     s.candle.setData(bars.map((b) => ({ time: t(b.time), open: b.open, high: b.high, low: b.low, close: b.close })));
-    s.vol?.setData(bars.map((b) => ({ time: t(b.time), value: b.volume, color: b.close >= b.open ? "rgba(38,166,154,0.28)" : "rgba(239,83,80,0.28)" })));
+    s.vol?.setData(bars.map((b) => ({ time: t(b.time), value: b.volume, color: b.close >= b.open ? "rgba(62,207,142,0.22)" : "rgba(255,93,115,0.22)" })));
     for (const l of lines) s.lines.get(l.id)?.setData(l.data.map((p) => ({ time: t(p.time), value: p.value })));
     const times = bars.map((b) => b.time);
     const ms: SeriesMarker<Time>[] = [];

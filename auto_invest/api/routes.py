@@ -380,8 +380,18 @@ def get_intraday(request: Request):
 def get_backtests(request: Request, summary: bool = False):
     rows = _repo(request).get_backtests()
     if summary:
-        return [{k: v for k, v in r.items() if k not in ("equity", "trades")} for r in rows]
+        return [{k: v for k, v in r.items() if k not in ("equity", "trades")} | {"spark": _spark(r.get("equity") or [])}
+                for r in rows]
     return rows
+
+
+def _spark(equity: list, points: int = 48) -> list[float]:
+    """Downsampled equity values for a sparkline (first and last point always kept)."""
+    vals = [float(v) for _, v in equity]
+    if len(vals) <= points:
+        return vals
+    step = (len(vals) - 1) / (points - 1)
+    return [vals[round(i * step)] for i in range(points)]
 
 
 @router.get("/backtests/{name}")

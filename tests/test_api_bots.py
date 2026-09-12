@@ -88,3 +88,10 @@ def test_optimize_route_starts_job(ctx, monkeypatch):
     assert job["total"] >= 2 and job["rows"][0]["params"]["entry_rsi"] == 10.0
     assert c.get(f"/api/optimize/{job['id']}").status_code == 200
     assert c.get("/api/strategies/rsi2_reversion/optimize/latest").json()["id"] == job["id"]
+
+
+def test_backtest_summary_has_spark(ctx):
+    c, app, _, repo = ctx
+    repo.save_backtest("rsi2_reversion", {"metrics": {"sharpe": 1.0}, "equity": [[f"2024-01-{i:02d}", 100 + i] for i in range(1, 29)] * 3})
+    row = next(r for r in c.get("/api/backtests", params={"summary": "true"}).json() if r["strategy"] == "rsi2_reversion")
+    assert "equity" not in row and len(row["spark"]) == 48 and row["spark"][0] == 101

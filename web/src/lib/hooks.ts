@@ -19,3 +19,7 @@ export function agentLabel(name: string, strategies?: { key: string; name: strin
 export function isFast(a: Pick<AgentStatus, "timeframe">) {
   return a.timeframe === "1m" || a.timeframe === "5m";
 }
+
+/** Latest backtest per strategy without the heavy curves; `spark` is a 48-point equity sparkline. */
+export type BacktestSummary = { strategy: string; metrics: { total_return: number; sharpe: number; max_drawdown: number; n_trades: number; win_rate: number; profit_factor: number; cagr: number; avg_r: number; start: string; end: string }; config: { timeframe: string }; spark: number[]; ts: string };
+export const useBacktestSummary = () => useApi<BacktestSummary[]>("/backtests?summary=true", { staleTime: 120_000 });

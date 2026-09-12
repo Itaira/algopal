@@ -33,7 +33,7 @@ export function App() {
     case "bots":
       if (b) {
         title = "Bots";
-        crumb = <>/ <BotTitle id={b} /></>;
+        crumb = <><a href={href("/bots")}>Bots</a><span>/</span><BotTitle id={b} /></>;
         page = <BotPage id={b} />;
       } else {
         title = "Bots";
