@@ -42,3 +42,16 @@ def test_pattern_score_and_active():
     assert p.pattern_score(df).iloc[-1] == 0.7
     assert "bullish_engulfing" in p.active_patterns(df)
     assert p.pattern_score(mk([[10, 11, 9, 10.5]])).iloc[0] == 0.0
+
+
+def test_v2_intraday_patterns():
+    pin = mk([[10, 10.2, 8.0, 10.1]])
+    assert p.pin_bar(pin).iloc[0] and not p.bearish_pin_bar(pin).iloc[0]
+    two = mk([[10, 10.2, 9.0, 9.2], [9.1, 10.5, 8.9, 10.4]])
+    assert p.two_bar_reversal(two).iloc[-1]
+    three = mk([[10, 10.5, 9.5, 9.8], [9.7, 9.9, 9.0, 9.2], [9.3, 10.3, 9.2, 10.2]])
+    assert p.three_bar_reversal(three).iloc[-1] and p.bullish_reversal_score(three).iloc[-1] == 0.9
+    assert p.outside_bar(mk([[10, 10.5, 9.5, 10], [9.9, 11, 9, 10.5]])).iloc[-1]
+    rng = mk([[10, 12, 8, 11]] * 7 + [[10, 10.5, 9.9, 10.2]])
+    assert p.nr7(rng).iloc[-1] and not p.nr7(rng).iloc[-2]
+    assert p.bearish_reversal_score(mk([[10, 13, 9.9, 10.1]])).iloc[-1] == 0.65

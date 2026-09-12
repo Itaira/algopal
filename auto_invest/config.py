@@ -33,6 +33,14 @@ class Settings(BaseSettings):
     data_provider: Literal["yf", "fake"] = "yf"
     daily_execution: Literal["next_open", "immediate"] = "next_open"
 
+    # Fast intraday layer
+    fast_tick_seconds: float = 5.0
+    intraday_watchlist_size: int = 30
+    stream: Literal["auto", "polling", "ibkr"] = "auto"   # auto: ibkr when BROKER=ibkr, else polling
+    commission_per_share: float = 0.005                    # IBKR Pro; set 0 for IBKR Lite (US residents)
+    min_commission: float = 1.0
+    slippage_pct: float = 0.0005
+
     # Infra
     data_dir: Path = Path("data")
     port: int = 8000
