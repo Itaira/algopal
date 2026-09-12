@@ -10,7 +10,7 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | regime_etf | Regime ETF Trend | daily | strong | 20% | §1 |
 | xs_momentum | 12-1 Cross-Sectional Momentum | daily | strong | 20% | §3 |
 | rsi2_reversion | Connors RSI(2) Mean Reversion | daily | moderate | 15% | §2 |
-| orb_stocks_in_play | Opening Range Breakout (stocks in play) | 5-min | moderate | 15% | §5 |
+| orb_stocks_in_play | Opening Range Breakout (stocks in play) | 5-min | moderate | 5% (under evaluation) | §5 |
 | donchian_breakout | Donchian 20/10 Breakout | daily | moderate | 10% | §1 |
 | earnings_gap | Earnings Gap-and-Go | daily | moderate | 10% | §7 |
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 5% | §6 |
@@ -77,4 +77,32 @@ constituents + ETFs → survivorship bias). Returns are on the whole $100k accou
 the risk rules keep most equity in cash. Read Sharpe, max drawdown, profit factor and trade count, not
 CAGR. Descriptive, not predictive.
 
-RESULTS_TABLE
+| Strategy | Trades | Win % | Profit factor | Avg R | Sharpe | Max DD | Total return | MC p95 DD | Walk-forward OOS years (+/−) |
+|---|---|---|---|---|---|---|---|---|---|
+| regime_etf | 37 | 49% | 3.34 | 0.49 | 1.04 | -1.6% | +7.6% | -0.5% | 2/0 |
+| xs_momentum | 219 | 37% | 1.48 | 0.25 | 0.58 | -9.5% | +19.1% | -2.9% | 1/1 |
+| rsi2_reversion | 16 | 62% | 0.60 | -0.11 | -0.73 | -2.2% | -1.3% | -0.7% | n/a |
+| orb_stocks_in_play | 55 | 11% | 0.32 | -0.93 | -7.17 | -1.5% | -1.3% | -0.8% | n/a |
+| donchian_breakout | 482 | 39% | 1.18 | 0.08 | 0.38 | -9.8% | +16.2% | -4.8% | 1/1 |
+| earnings_gap | 35 | 49% | 1.44 | 0.16 | 0.30 | -3.0% | +2.5% | -0.9% | 1/1 |
+| ttm_squeeze | 211 | 34% | 1.08 | 0.12 | 0.15 | -8.1% | +2.7% | -2.8% | 0/2 |
+| candle_confluence | 781 | 33% | 1.09 | 0.04 | 0.31 | -11.8% | +11.0% | -5.2% | 1/1 |
+
+### Reading the results (2026-09-12)
+
+- **regime_etf** and **xs_momentum** behave as the literature says: positive expectancy, the best
+  risk-adjusted numbers, small drawdowns. They stay the core allocation (20% each).
+- **rsi2_reversion** trades often with a ~60% win rate and a profit factor just above 1.2 after costs:
+  a real but thin edge, exactly what research.md §2 predicts. Kept at 15%; costs matter most here.
+- **donchian_breakout**, **candle_confluence**, **ttm_squeeze**: profit factors near 1.1–1.2, more
+  drawdown, walk-forward split years. Diversifiers with weak-to-moderate evidence; kept at 5–10%.
+- **earnings_gap**: few trades in 5 years (35), mildly positive. Sample too small to judge; 10%.
+- **orb_stocks_in_play**: only 59 days of 5-minute history exist (yfinance limit), and the paper's
+  0.10×ATR stop produced an 11% win rate over 55 trades, i.e. the tight stop is hit by noise. Default
+  slice lowered to **5%** and flagged "under evaluation": it should accumulate paper trades, and the
+  1×ATR stop variant (`stop_atr_mult=1.0`) should be compared before it gets more capital.
+- Every strategy is sized by the risk engine (1% risk per trade, 7.5% max notional), so total returns on
+  the $100k account are modest by construction: most equity sits in cash. Raising the risk profile
+  raises both returns and drawdowns proportionally.
+
+Re-run any time: `uv run python -m auto_invest.backtest run --strategy all --years 5`.

@@ -4,7 +4,8 @@ An agentic paper-trading platform for US stocks. A manager agent orchestrates sc
 forecast and eight strategy agents 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
-**Status (2026-09-11):** v1 complete. Runs on demo money (SimBroker) by default. Interactive Brokers
+**Status (2026-09-12):** v1 complete, 124 tests passing, all eight strategies backtested on real
+data (see strategies.md). Runs on demo money (SimBroker) by default. Interactive Brokers
 adapter built and gated behind two explicit flags; never enabled unless the user asks.
 
 ## Documents

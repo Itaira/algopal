@@ -246,7 +246,7 @@ async def run_backtest(body: BacktestRequest, request: Request):
     keys = list(all_strategies()) if body.strategy == "all" else [body.strategy]
     if any(k not in all_strategies() for k in keys):
         raise HTTPException(400, f"unknown strategy {body.strategy}")
-    out_dir = Path("reports/backtests")
+    out_dir = Path(orch.settings.data_dir) / "backtests"
     loop = asyncio.get_event_loop()
     results = {}
     for k in keys:

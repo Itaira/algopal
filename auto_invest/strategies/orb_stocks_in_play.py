@@ -34,7 +34,7 @@ class ORBStocksInPlay(Strategy):
     key = "orb_stocks_in_play"
     name = "Opening Range Breakout (Stocks in Play)"
     timeframe = "5m"
-    default_weight = 0.15
+    default_weight = 0.05  # lowered after the 2026-09 real-data backtest; see docs/strategies.md
     evidence = "moderate"
     doc_ref = "docs/research.md#5-intraday-opening-range-breakout-and-vwap"
     warmup_bars = 78 * 15  # 14 prior sessions for RVOL/ATR plus one spare
