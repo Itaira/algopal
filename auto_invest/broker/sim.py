@@ -165,24 +165,31 @@ class SimBroker:
             self._persist_cash()
         return fills
 
-    def _fill_exit(self, symbol: str, ref_price: float, reason: str) -> BrokerOrder:
-        pos = self.positions.pop(symbol)
+    def _fill_exit(self, symbol: str, ref_price: float, reason: str, qty: int | None = None) -> BrokerOrder:
+        pos = self.positions[symbol]
+        qty = pos["qty"] if qty is None else min(int(qty), pos["qty"])
         px = self._fill_price(symbol, "sell", ref_price)
-        comm = self._commission(pos["qty"])
-        self.cash += px * pos["qty"] - comm
-        req = OrderRequest(symbol=symbol, qty=pos["qty"], side="sell", strategy=pos["strategy"])
-        order = BrokerOrder(id=uuid.uuid4().hex[:16], request=req, status="filled", filled_qty=pos["qty"],
+        comm = self._commission(qty)
+        self.cash += px * qty - comm
+        req = OrderRequest(symbol=symbol, qty=qty, side="sell", strategy=pos["strategy"])
+        order = BrokerOrder(id=uuid.uuid4().hex[:16], request=req, status="filled", filled_qty=qty,
                             filled_price=px, filled_at=_now(), commission=comm, role=reason, reason=reason)
         self.orders[order.id] = order
-        self.repo.close_position(symbol, pos["strategy"], px, reason)
+        if qty >= pos["qty"]:
+            self.positions.pop(symbol)
+            self.repo.close_position(symbol, pos["strategy"], px, reason)
+        else:
+            pos["qty"] -= qty
+            self.repo.reduce_position(symbol, pos["strategy"], qty, px, reason)
         self._persist_order(order)
         self._persist_cash()
         return order
 
     async def submit_exit(self, symbol: str, qty: int, reason: str = "exit") -> BrokerOrder:
+        """Sell qty shares (partial if qty < held) at the current price."""
         if symbol not in self.positions:
             raise ValueError(f"no position in {symbol}")
-        return self._fill_exit(symbol, self.prices[symbol], reason)
+        return self._fill_exit(symbol, self.prices[symbol], reason, qty=qty)
 
     async def update_stop(self, symbol: str, new_stop: float) -> bool:
         pos = self.positions.get(symbol)

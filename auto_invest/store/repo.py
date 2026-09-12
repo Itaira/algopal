@@ -260,7 +260,8 @@ class Repo:
             row.closed = utcnow()
             row.exit_price = exit_price
             row.exit_reason = reason
-            row.realized_pnl = (exit_price - row.avg_price) * row.qty
+            meta = json.loads(row.meta_json or "{}")
+            row.realized_pnl = (exit_price - row.avg_price) * row.qty + float(meta.get("realized_partial", 0.0))
             s.commit()
             return row.realized_pnl
 
@@ -270,6 +271,48 @@ class Repo:
             if strategy:
                 q = q.where(m.PositionRow.strategy == strategy)
             return [self._pos_dict(r) for r in s.execute(q).scalars().all()]
+
+    def reduce_position(self, symbol: str, strategy: str, qty: int, exit_price: float, reason: str) -> float | None:
+        """Sell part of an open position; records the realized slice in meta['partials'] and closes the row when
+        qty reaches zero. Returns realized P&L of the slice."""
+        with self.Session() as s:
+            row = s.execute(select(m.PositionRow).where(m.PositionRow.symbol == symbol,
+                                                        m.PositionRow.strategy == strategy,
+                                                        m.PositionRow.closed.is_(None))).scalar_one_or_none()
+            if row is None or qty <= 0:
+                return None
+            qty = min(qty, row.qty)
+            pnl = (exit_price - row.avg_price) * qty
+            meta = json.loads(row.meta_json or "{}")
+            partials = meta.get("partials", [])
+            partials.append(dict(qty=qty, price=exit_price, pnl=pnl, reason=reason, ts=utcnow().isoformat()))
+            meta["partials"] = partials
+            meta["realized_partial"] = float(meta.get("realized_partial", 0.0) + pnl)
+            row.meta_json = json.dumps(meta, default=str)
+            row.qty -= qty
+            if row.qty <= 0:
+                row.closed = utcnow()
+                row.exit_price = exit_price
+                row.exit_reason = reason
+                row.realized_pnl = meta["realized_partial"]
+            s.commit()
+            return pnl
+
+    def closed_positions_today(self, strategy: str | None = None, day_start: datetime | None = None) -> list[dict]:
+        day_start = day_start or utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        with self.Session() as s:
+            q = select(m.PositionRow).where(m.PositionRow.closed.is_not(None), m.PositionRow.closed >= day_start)
+            if strategy:
+                q = q.where(m.PositionRow.strategy == strategy)
+            return [self._pos_dict(r) for r in s.execute(q).scalars().all()]
+
+    def positions_opened_today(self, strategy: str, day_start: datetime | None = None) -> int:
+        day_start = day_start or utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+        with self.Session() as s:
+            from sqlalchemy import func
+            q = select(func.count(m.PositionRow.id)).where(m.PositionRow.strategy == strategy,
+                                                           m.PositionRow.opened >= day_start)
+            return int(s.execute(q).scalar_one() or 0)
 
     def open_positions_symbol(self, symbol: str) -> list[dict]:
         with self.Session() as s:

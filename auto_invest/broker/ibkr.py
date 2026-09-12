@@ -70,7 +70,8 @@ class IBKRBroker:
         # symbol -> dict(parent=Trade, stop=Trade, target=Trade|None, strategy, qty, req, opened)
         self.brackets: dict[str, dict] = {}
         self.orders: dict[str, BrokerOrder] = {}
-        self._pending_exits: dict[str, dict] = {}  # order id -> dict(trade, order, symbol, strategy)
+        # order id -> dict(trade, order, symbol, strategy, partial); partial exits leave the bracket tracked
+        self._pending_exits: dict[str, dict] = {}
 
     # ---------- mode / lifecycle ----------
     @property
@@ -415,7 +416,10 @@ class IBKRBroker:
                     co.status = "cancelled"
                     self._persist_order(co)
 
-    async def _market_sell(self, symbol: str, qty: int, strategy: str, reason: str) -> BrokerOrder:
+    async def _market_sell(self, symbol: str, qty: int, strategy: str, reason: str,
+                           partial: bool = False) -> BrokerOrder:
+        """Place a MKT SELL for qty. Full exits close the store row; partial ones reduce it (meta['partials']).
+        Until the fill arrives the store carries the reference price; sync() records the real fill on the order."""
         try:
             trade = self.ib.placeOrder(_stock(symbol), MarketOrder("SELL", int(qty), tif="DAY"))
         except Exception as e:
@@ -430,17 +434,50 @@ class IBKRBroker:
             px = order.filled_price
         else:
             px = self.prices.get(symbol) or (pos["avg_price"] if pos else 0.0)
-            self._pending_exits[order.id] = dict(trade=trade, order=order, symbol=symbol, strategy=strategy)
+            self._pending_exits[order.id] = dict(trade=trade, order=order, symbol=symbol, strategy=strategy,
+                                                 partial=partial)
         if pos:
-            self.repo.close_position(symbol, pos["strategy"], float(px), reason)
+            if partial:
+                self.repo.reduce_position(symbol, pos["strategy"], int(qty), float(px), reason)
+            else:
+                self.repo.close_position(symbol, pos["strategy"], float(px), reason)
         return order
 
+    def _resize_children(self, symbol: str, new_qty: int) -> None:
+        """Modify the working stop / take-profit children to new_qty (same orderId => modify in IB)."""
+        br = self.brackets.get(symbol)
+        if not br:
+            return
+        for role in ("stop", "target"):
+            t = br.get(role)
+            if t is None or t.isDone():
+                continue
+            order = t.order
+            order.totalQuantity = int(new_qty)
+            try:
+                br[role] = self.ib.placeOrder(t.contract, order)
+            except Exception as e:
+                raise BrokerError(f"IBKR resize {role} for {symbol} to {new_qty} failed: {e}") from e
+            co = self.orders.get(str(order.orderId))
+            if co is not None:
+                co.request.qty = int(new_qty)
+                self._persist_order(co)
+        br["qty"] = int(new_qty)
+
     async def submit_exit(self, symbol: str, qty: int, reason: str = "exit") -> BrokerOrder:
+        """Sell qty shares. qty < held is a partial exit: the bracket stays working, its stop / take-profit
+        children are shrunk to the remainder and the store row is reduced. Otherwise the whole position is
+        closed and the children cancelled."""
         br = self.brackets.get(symbol)
         strategy = br["strategy"] if br else ""
+        pos = self._store_position(symbol, strategy or None)
         if not strategy:
-            pos = self._store_position(symbol)
             strategy = pos["strategy"] if pos else ""
+        held = int(pos["qty"]) if pos else (int(br["qty"]) if br and br.get("opened") else 0)
+        qty = int(qty)
+        if 0 < qty < held:
+            self._resize_children(symbol, held - qty)  # shrink protection first: never leave a stop > holding
+            return await self._market_sell(symbol, qty, strategy, reason, partial=True)
         self._cancel_children(symbol)
         self._drop_bracket(symbol)
         return await self._market_sell(symbol, qty, strategy, reason)

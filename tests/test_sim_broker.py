@@ -66,3 +66,19 @@ async def test_restart_restores_positions_and_cash():
     assert repo.open_positions()[0]["stop"] == 98
     out = await b2.flatten_all("kill")
     assert len(out) == 1 and b2.positions == {}
+
+
+async def test_partial_exit_reduces_position_and_records_pnl():
+    repo, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 100, "buy", stop_loss=95, strategy="s"))
+    b.set_prices({"AAA": 105})
+    o = await b.submit_exit("AAA", 40, "partial")
+    assert o.filled_qty == 40 and b.positions["AAA"]["qty"] == 60
+    pos = repo.open_positions("s")[0]
+    assert pos["qty"] == 60 and pos["meta"]["partials"][0]["qty"] == 40
+    assert pos["meta"]["realized_partial"] == pytest.approx((105 * (1 - 0.0005) - 100.05) * 40)
+    b.set_prices({"AAA": 110})
+    await b.submit_exit("AAA", 60, "exit")
+    closed = repo.closed_positions("s")[0]
+    assert closed["realized_pnl"] == pytest.approx(pos["meta"]["realized_partial"] + (110 * (1 - 0.0005) - 100.05) * 60)
+    assert repo.closed_positions_today("s") and repo.positions_opened_today("s") == 1

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from ..risk import fast_exits
 from ..risk.profile import RiskProfile
 from ..risk.sizing import size_position
 from ..strategies.base import Context, PositionView, Strategy
@@ -30,6 +31,9 @@ class BTPosition:
     exit_at_close: bool = False
     meta: dict = field(default_factory=dict)
     pending_exit: str | None = None
+    plan: dict = field(default_factory=dict)
+    partial_done: bool = False
+    partial_pnl: float = 0.0
 
 
 @dataclass
@@ -92,12 +96,21 @@ class BacktestEngine:
             val += p.qty * (px if not np.isnan(px) else p.entry)
         return val
 
+    def _partial(self, sym: str, px: float, qty: int):
+        p = self.positions[sym]
+        fill = px * (1 - self.slip)
+        comm = self._commission(qty)
+        self.cash += fill * qty - comm
+        p.partial_pnl += (fill - p.entry) * qty - comm
+        p.qty -= qty
+        p.partial_done = True
+
     def _close(self, sym: str, px: float, ts, reason: str):
         p = self.positions.pop(sym)
         fill = px * (1 - self.slip)
         comm = self._commission(p.qty)
         self.cash += fill * p.qty - comm
-        pnl = (fill - p.entry) * p.qty - comm - p.meta.get("entry_comm", 0.0)
+        pnl = (fill - p.entry) * p.qty - comm - p.meta.get("entry_comm", 0.0) + p.partial_pnl
         self.trades.append(dict(symbol=sym, opened=p.opened, closed=ts, entry=p.entry, exit=fill, qty=p.qty,
                                 pnl=pnl, ret=pnl / max(p.meta.get("equity_at_entry", self.start_cash), 1),
                                 r_multiple=(fill - p.entry) / p.initial_risk if p.initial_risk > 0 else 0.0,
@@ -120,7 +133,7 @@ class BacktestEngine:
         self.positions[sig.symbol] = BTPosition(symbol=sig.symbol, qty=qty, entry=fill, stop=sig.stop,
                                                 target=sig.target, opened=ts, initial_risk=fill - sig.stop,
                                                 highest=fill, hold_max_bars=sig.hold_max_bars,
-                                                exit_at_close=sig.exit_at_close,
+                                                exit_at_close=sig.exit_at_close, plan=sig.exit_plan(),
                                                 meta={"entry_comm": self._commission(qty), "equity_at_entry": equity,
                                                       "initial_risk": fill - sig.stop, **sig.meta})
 
@@ -164,8 +177,22 @@ class BacktestEngine:
                 if p.target is not None and float(bar["high"]) >= p.target:
                     self._close(sym, max(float(bar["open"]), p.target), ts, "target")
                     continue
-                if p.hold_max_bars is not None and p.bars_held >= p.hold_max_bars:
-                    self._close(sym, float(bar["close"]), ts, "time")
+                loc = df.index.get_loc(ts)
+                hist = df.iloc[max(0, loc + 1 - self.window): loc + 1]
+                acted = False
+                for act in fast_exits.evaluate(p.plan, p.entry, p.stop, p.qty, p.initial_risk, p.bars_held, p.highest,
+                                               bar, hist, p.partial_done):
+                    if act.kind == "partial" and act.qty < p.qty:
+                        self._partial(sym, act.price, act.qty)
+                        if act.new_stop is not None and act.new_stop > p.stop:
+                            p.stop = act.new_stop
+                    elif act.kind == "stop" and act.new_stop is not None and act.new_stop > p.stop:
+                        p.stop = act.new_stop
+                    elif act.kind == "exit":
+                        self._close(sym, float(bar["close"]), ts, act.reason)
+                        acted = True
+                        break
+                if acted:
                     continue
                 if p.exit_at_close and self._is_session_end(df, ts):
                     self._close(sym, float(bar["close"]), ts, "moc")
@@ -173,8 +200,6 @@ class BacktestEngine:
                 pos_view = PositionView(symbol=sym, strategy=self.strategy.key, qty=p.qty, avg_price=p.entry,
                                         stop=p.stop, target=p.target, opened=p.opened, bars_held=p.bars_held,
                                         highest=p.highest, meta=p.meta)
-                loc = df.index.get_loc(ts)
-                hist = df.iloc[max(0, loc + 1 - self.window): loc + 1]
                 ctx = self._ctx(ts)
                 instr = self.strategy.manage(pos_view, hist, ctx)
                 if instr:
@@ -213,7 +238,7 @@ class BacktestEngine:
             self._close(sym, float(df["close"].iloc[-1]), last, "end")
         equity = pd.Series(dict(self.equity_curve)).sort_index()
         trades = pd.DataFrame(self.trades)
-        ppy = 252 if self.strategy.timeframe == "daily" else 252 * 78
+        ppy = {"daily": 252, "5m": 252 * 78, "1m": 252 * 390}.get(self.strategy.timeframe, 252)
         return BacktestReport(strategy=self.strategy.key, equity=equity, trades=trades,
                               metrics=m.compute(equity, trades, ppy), params=self.strategy.params,
                               config=dict(starting_cash=self.start_cash, slippage=self.slip, commission=self.comm,

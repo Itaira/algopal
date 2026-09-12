@@ -22,7 +22,22 @@ class Signal:
     strength: float = 1.0            # 0..1, scales size (multiplied into risk fraction)
     hold_max_bars: int | None = None # time stop in bars of the strategy timeframe
     exit_at_close: bool = False      # intraday: flatten before session close
+    # fast-exit toolkit (handled by the engine and the live agent, no manage() code needed)
+    partial_at_r: float | None = None      # take partial_fraction off at +R multiple ...
+    partial_fraction: float = 0.5          # ... this fraction of the position
+    breakeven_at_r: float | None = None    # move stop to entry once +R reached
+    trail_atr_k: float | None = None       # chandelier trail: highest - k * ATR(trail_atr_len)
+    trail_atr_len: int = 14
+    min_progress_r: float | None = None    # exit if unrealized R < this after progress_bars bars
+    progress_bars: int | None = None
     meta: dict = field(default_factory=dict)
+
+    def exit_plan(self) -> dict:
+        """Serializable exit rules stored with the position."""
+        return dict(hold_max_bars=self.hold_max_bars, exit_at_close=self.exit_at_close, partial_at_r=self.partial_at_r,
+                    partial_fraction=self.partial_fraction, breakeven_at_r=self.breakeven_at_r,
+                    trail_atr_k=self.trail_atr_k, trail_atr_len=self.trail_atr_len, min_progress_r=self.min_progress_r,
+                    progress_bars=self.progress_bars)
 
     @property
     def risk_per_share(self) -> float:
@@ -69,7 +84,7 @@ class Context:
 class Strategy(ABC):
     key: str = "base"
     name: str = "Base"
-    timeframe: str = "daily"         # daily | 5m
+    timeframe: str = "daily"         # daily | 5m | 1m
     doc_ref: str = "docs/research.md"
     default_weight: float = 0.0
     warmup_bars: int = 260           # bars of history needed before the first signal

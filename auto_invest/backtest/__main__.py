@@ -28,19 +28,22 @@ def regime_series(spy: pd.DataFrame) -> pd.Series:
 
 
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
-            out_dir: Path, walk: bool = True) -> dict:
+            out_dir: Path, walk: bool = True, interval: str | None = None) -> dict:
     strat = get_strategy(key)
+    settings = get_settings()
     if symbols is None:
         uni = load_universe(get_settings().data_dir)
         symbols = strat.universe([u["symbol"] for u in uni])[: 80]
     if strat.timeframe == "daily":
         bars = provider.get_daily(sorted(set(symbols) | {"SPY"}), years=years)
     else:
-        bars = provider.get_intraday(sorted(set(symbols) | {"SPY"}), interval="5m", days=59)
+        iv = interval or strat.timeframe
+        bars = provider.get_intraday(sorted(set(symbols) | {"SPY"}), interval=iv, days=7 if iv == "1m" else 59)
     spy = bars.get("SPY")
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
-    rep = BacktestEngine(strat, trade_bars, profile, regime=regime).run()
+    rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
+                         commission=settings.commission_per_share, min_commission=settings.min_commission).run()
     payload = rep.to_dict()
     payload["monte_carlo"] = monte_carlo.trade_bootstrap(rep.trades["ret"].tolist() if len(rep.trades) else [])
     if walk and strat.timeframe == "daily" and len(rep.equity) > 252 * 4:
@@ -49,8 +52,16 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
             dict(test_start=str(rep.equity.index[te.start].date()), test_end=str(rep.equity.index[te.stop - 1].date()),
                  oos_return=float(rep.equity.iloc[te.stop - 1] / rep.equity.iloc[te.start] - 1))
             for _, te in folds if te.stop - 1 < len(rep.equity)]
-    payload["note"] = ("Universe is today's constituents (survivorship bias). Costs: 0.05% slippage + $0.005/share. "
-                       "Descriptive backtest, not a forecast.")
+    payload["note"] = (f"Universe is today's constituents (survivorship bias). Costs: {settings.slippage_pct:.2%} slippage "
+                       f"+ ${settings.commission_per_share}/share (min ${settings.min_commission}). Descriptive, not a forecast.")
+    if strat.timeframe != "daily":
+        trades = rep.trades
+        if len(trades):
+            days = pd.to_datetime(trades["closed"]).dt.date
+            daily = trades.groupby(days)["pnl"].sum()
+            payload["intraday"] = dict(sessions=int(daily.shape[0]), profitable_days=int((daily > 0).sum()),
+                                       avg_day_pnl=float(daily.mean()), worst_day=float(daily.min()),
+                                       best_day=float(daily.max()), trades_per_day=float(len(trades) / max(1, daily.shape[0])))
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / f"{key}.json").write_text(json.dumps(payload, default=str))
     repo.save_backtest(key, payload)
@@ -68,6 +79,7 @@ def main(argv=None):
     r.add_argument("--symbols", default=None, help="comma list; default = strategy universe (first 80)")
     r.add_argument("--profile", default=None)
     r.add_argument("--out", default="reports/backtests")
+    r.add_argument("--interval", default=None, help="intraday bar size for 1m/5m strategies (1m: 7 days, 5m: 59 days)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -84,7 +96,7 @@ def main(argv=None):
     keys = list(all_strategies()) if args.strategy == "all" else [args.strategy]
     for k in keys:
         try:
-            run_one(k, provider, repo, args.years, symbols, profile, Path(args.out))
+            run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval)
         except Exception as e:
             log.exception("backtest %s failed", k)
 

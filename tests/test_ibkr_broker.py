@@ -351,6 +351,130 @@ async def test_flatten_all_cancels_and_sells_positions():
     assert reasons == {"AAA": "panic", "BBB": "panic"}
 
 
+async def _filled_bracket(qty=100, **kw):
+    """Connected broker with a filled 100-share bracket; returns (repo, ib, b, parent_t, stop_t, target_t)."""
+    repo, ib, b = await connected()
+    await b.submit_bracket(bracket_req(qty=qty, **kw))
+    parent_t, stop_t, target_t = (list(ib._trades) + [None])[:3]
+    ib.fill(parent_t, 100.0)
+    await b.sync()
+    return repo, ib, b, parent_t, stop_t, target_t
+
+
+async def test_partial_exit_sells_slice_resizes_children_and_reduces_store():
+    repo, ib, b, parent_t, stop_t, target_t = await _filled_bracket()
+    b.set_prices({"AAA": 105.0})
+    o = await b.submit_exit("AAA", 40, reason="partial")
+    # a MKT SELL for the slice only; children are modified (same orderId), not cancelled
+    sell = ib.placed[-1]
+    assert sell.action == "SELL" and sell.orderType == "MKT" and sell.totalQuantity == 40
+    assert o.role == "exit" and o.reason == "partial" and o.request.qty == 40 and o.status == "working"
+    assert ib.cancelled == []
+    assert [m.orderId for m in ib.modified] == [stop_t.order.orderId, target_t.order.orderId]
+    assert stop_t.order.totalQuantity == 60 and target_t.order.totalQuantity == 60
+    assert stop_t.order.auxPrice == 95.0 and target_t.order.lmtPrice == 110.0  # prices untouched
+    assert len(ib._trades) == 4  # parent + 2 children + the partial sell; no new child orders
+    assert "AAA" in b.brackets and b.brackets["AAA"]["qty"] == 60
+    assert b.brackets["AAA"]["stop"] is stop_t and b.brackets["AAA"]["target"] is target_t
+    # store: open row reduced to 60 with the slice recorded in meta['partials'] at the reference price
+    pos = repo.open_positions()
+    assert len(pos) == 1 and pos[0]["qty"] == 60 and pos[0]["avg_price"] == 100.0
+    partials = pos[0]["meta"]["partials"]
+    assert len(partials) == 1 and partials[0]["qty"] == 40 and partials[0]["price"] == 105.0
+    assert partials[0]["reason"] == "partial" and partials[0]["pnl"] == pytest.approx(5.0 * 40)
+    assert pos[0]["meta"]["realized_partial"] == pytest.approx(200.0)
+    assert repo.closed_positions() == []
+    rows = {r["id"]: r for r in repo.orders()}
+    assert rows[str(stop_t.order.orderId)]["qty"] == 60 and rows[str(target_t.order.orderId)]["qty"] == 60
+    assert rows[o.id]["role"] == "exit" and rows[o.id]["qty"] == 40 and rows[o.id]["status"] == "working"
+    # the fill arrives: sync() records the real price on the order and keeps the position open
+    assert o.id in b._pending_exits
+    ib.fill(ib._trades[-1], 104.5)
+    fills = await b.sync()
+    assert [f.id for f in fills] == [o.id] and fills[0].filled_price == 104.5 and fills[0].filled_qty == 40
+    assert {r["id"]: r for r in repo.orders()}[o.id]["filled_price"] == 104.5
+    assert o.id not in b._pending_exits
+    assert len(repo.open_positions()) == 1 and repo.open_positions()[0]["qty"] == 60
+    assert await b.sync() == []  # idempotent; bracket still tracked
+    assert "AAA" in b.brackets
+    # the remainder: a full exit cancels the (resized) children and closes the row
+    b.set_prices({"AAA": 108.0})
+    o2 = await b.submit_exit("AAA", 60, reason="exit")
+    assert ib.placed[-1].totalQuantity == 60 and ib.placed[-1].action == "SELL"
+    assert sorted(ib.cancelled) == sorted([stop_t.order.orderId, target_t.order.orderId])
+    assert "AAA" not in b.brackets and repo.open_positions() == []
+    closed = repo.closed_positions()[0]
+    assert closed["exit_reason"] == "exit" and closed["exit_price"] == 108.0 and closed["qty"] == 60
+    assert closed["meta"]["partials"][0]["qty"] == 40
+    assert closed["realized_pnl"] == pytest.approx(200.0 + 8.0 * 60)
+    ib.fill(ib._trades[-1], 107.9)
+    fills = await b.sync()
+    assert [f.id for f in fills] == [o2.id] and fills[0].filled_price == 107.9
+
+
+async def test_partial_exit_reduce_to_zero_via_second_partial_closes_row():
+    repo, ib, b, _, stop_t, target_t = await _filled_bracket()
+    b.set_prices({"AAA": 105.0})
+    await b.submit_exit("AAA", 40, reason="partial")
+    await b.submit_exit("AAA", 30, reason="partial")
+    assert stop_t.order.totalQuantity == target_t.order.totalQuantity == 30
+    assert repo.open_positions()[0]["qty"] == 30 and len(repo.open_positions()[0]["meta"]["partials"]) == 2
+    # qty >= held is a full exit even when the caller calls it "partial"
+    await b.submit_exit("AAA", 30, reason="partial")
+    assert repo.open_positions() == [] and "AAA" not in b.brackets
+    assert sorted(ib.cancelled) == sorted([stop_t.order.orderId, target_t.order.orderId])
+    assert repo.closed_positions()[0]["realized_pnl"] == pytest.approx(5.0 * 100)
+
+
+async def test_partial_exit_without_take_profit_resizes_stop_only():
+    repo, ib, b, _, stop_t, target_t = await _filled_bracket(take_profit=None)
+    assert target_t is None and b.brackets["AAA"]["target"] is None
+    b.set_prices({"AAA": 105.0})
+    await b.submit_exit("AAA", 25, reason="partial")
+    assert [m.orderId for m in ib.modified] == [stop_t.order.orderId] and stop_t.order.totalQuantity == 75
+    assert repo.open_positions()[0]["qty"] == 75 and b.brackets["AAA"]["qty"] == 75
+
+
+async def test_stop_fill_after_partial_closes_remainder_via_sync():
+    repo, ib, b, _, stop_t, _ = await _filled_bracket()
+    b.set_prices({"AAA": 105.0})
+    await b.submit_exit("AAA", 40, reason="partial")
+    ib.fill(ib._trades[-1], 105.0)
+    await b.sync()
+    assert await b.update_stop("AAA", 99.0) is True  # trailing still works on the remainder
+    assert stop_t.order.totalQuantity == 60 and stop_t.order.auxPrice == 99.0
+    assert repo.open_positions()[0]["qty"] == 60 and repo.open_positions()[0]["stop"] == 99.0
+    ib.fill(stop_t, 98.8)
+    fills = await b.sync()
+    assert [f.role for f in fills] == ["stop"] and fills[0].filled_qty == 60
+    assert "AAA" not in b.brackets and repo.open_positions() == []
+    closed = repo.closed_positions()[0]
+    assert closed["exit_reason"] == "stop" and closed["exit_price"] == 98.8
+    assert closed["realized_pnl"] == pytest.approx(5.0 * 40 + (98.8 - 100.0) * 60)
+
+
+async def test_flatten_all_after_partial_sells_remainder():
+    positions = [Position("DU123456", Stock("AAA", "SMART", "USD"), 100, 100.0)]
+    repo, ib, b = await connected(FakeIB(positions=positions))
+    await b.submit_bracket(bracket_req(qty=100))
+    _, stop_t, target_t = ib._trades
+    ib.fill(ib._trades[0], 100.0)
+    await b.sync()
+    b.set_prices({"AAA": 105.0})
+    await b.submit_exit("AAA", 40, reason="partial")
+    ib.fill(ib._trades[-1], 105.0)
+    await b.sync()
+    ib._positions = [Position("DU123456", Stock("AAA", "SMART", "USD"), 60, 100.0)]  # IB now reports 60
+    out = await b.flatten_all("panic")
+    assert [o.request.symbol for o in out] == ["AAA"] and out[0].request.qty == 60
+    assert ib.placed[-1].action == "SELL" and ib.placed[-1].totalQuantity == 60
+    assert sorted(ib.cancelled) == sorted([stop_t.order.orderId, target_t.order.orderId])
+    assert repo.open_positions() == [] and b.brackets == {}
+    closed = repo.closed_positions()[0]
+    assert closed["exit_reason"] == "panic" and closed["qty"] == 60 and closed["meta"]["partials"][0]["qty"] == 40
+    assert closed["realized_pnl"] == pytest.approx(5.0 * 40 + 5.0 * 60)
+
+
 # ---------------- account / positions / orders ----------------
 async def test_get_account_parses_values():
     _, _, b = await connected()
