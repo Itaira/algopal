@@ -139,6 +139,9 @@ class BacktestEngine:
 
     # ---- main loop ----
     def run(self) -> BacktestReport:
+        if not self.bars:
+            raise ValueError(f"{self.strategy.key}: no symbol has more than warmup_bars={self.strategy.warmup_bars} "
+                             f"bars of history; fetch more history or use a larger bar interval")
         timeline = self._timeline()
         warm = self.strategy.warmup_bars
         for i, ts in enumerate(timeline):

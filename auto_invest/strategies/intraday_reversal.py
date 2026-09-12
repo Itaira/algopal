@@ -92,13 +92,7 @@ class IntradayReversal(Strategy):
         if len(cur) < look + 1:
             return None
 
-        d_atr = daily_atr_from_intraday(df, int(p["atr_len"]))
-        if bool(p["require_range_day"]) and trend_day_flag(df, d_atr) != "range":
-            return None
-        rvol = rvol_cumulative(df)
-        if rvol is None or rvol > float(p["max_rvol"]):
-            return None
-
+        # Cheap location/volume gates first, then the session-level context (ATR, trend flag, RVOL), then patterns.
         bands = session_vwap(cur).iloc[-1]
         vwap_now, sd = float(bands["vwap"]), float(bands["sd"])
         if not (np.isfinite(vwap_now) and np.isfinite(sd)) or sd <= 0:
@@ -109,6 +103,12 @@ class IntradayReversal(Strategy):
             return None
         base_vol = float(cur["volume"].iloc[-look - 1:-1].mean())
         if not base_vol > 0 or vol < float(p["vol_mult"]) * base_vol:
+            return None
+        d_atr = daily_atr_from_intraday(df, int(p["atr_len"]))
+        if bool(p["require_range_day"]) and trend_day_flag(df, d_atr) != "range":
+            return None
+        rvol = rvol_cumulative(df)
+        if rvol is None or rvol > float(p["max_rvol"]):
             return None
         score = float(bullish_reversal_score(cur).iloc[-1])
         if score < float(p["min_pattern_score"]):
