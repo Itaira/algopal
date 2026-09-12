@@ -16,6 +16,9 @@ cp .env.example .env
 - `ANTHROPIC_API_KEY` + `SENTIMENT_MODEL=claude-opus-5` for Claude news scoring (optional; billed
   separately from Claude Code — roughly $5–35/month depending on model; falls back to the rule scorer).
 - `PORT=8000`, `LOG_LEVEL=INFO`, `UNIVERSE_SIZE=60`.
+- Fast layer: `FAST_TICK_SECONDS=5`, `INTRADAY_WATCHLIST_SIZE=30`, `STREAM=auto` (ibkr when BROKER=ibkr,
+  else yfinance polling), `COMMISSION_PER_SHARE=0.005` (0 for IBKR Lite), `MIN_COMMISSION=1`,
+  `SLIPPAGE_PCT=0.0005`.
 
 ## Run
 
@@ -34,7 +37,12 @@ Keep it running 24/7 with launchd/systemd/pm2 or `nohup uv run python run.py &`.
 ```bash
 uv run python -m auto_invest.backtest run --strategy all --years 5          # every strategy
 uv run python -m auto_invest.backtest run --strategy rsi2_reversion --symbols SPY,QQQ,AAPL
+uv run python -m auto_invest.backtest run --strategy orb_v2 --interval 1m      # 7 days of 1-min bars
+uv run python -m auto_invest.backtest run --strategy noise_band_momentum --interval 5m   # 59 days of 5-min bars
 ```
+
+Intraday history from yfinance is short (7 days of 1-minute, 60 days of 5-minute bars), so fast-strategy
+backtests are indicative only; with `BROKER=ibkr` connected, IBKR supplies years of 1-minute history.
 
 Outputs `reports/backtests/<strategy>.json` and shows in the dashboard. Costs 0.05% slippage +
 $0.005/share; next-open execution; walk-forward OOS returns; 5,000-path Monte Carlo drawdown. The

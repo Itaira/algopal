@@ -4,8 +4,10 @@ An agentic paper-trading platform for US stocks. A manager agent orchestrates sc
 forecast and eight strategy agents 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
-**Status (2026-09-12):** v1 complete, 124 tests passing, all eight strategies backtested on real
-data (see strategies.md). Runs on demo money (SimBroker) by default. Interactive Brokers
+**Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added: 1-minute bar
+streams (yfinance polling or IBKR real-time), a stocks-in-play scanner at the open, six 1-minute strategies
+with candle-pattern triggers inside VWAP/volume/time context, fast exits (partials, breakeven, trailing,
+time stops, MOC) and per-agent day caps. Runs on demo money (SimBroker) by default. Interactive Brokers
 adapter built and gated behind two explicit flags; never enabled unless the user asks.
 
 ## Documents
@@ -18,7 +20,9 @@ adapter built and gated behind two explicit flags; never enabled unless the user
 | [broker.md](broker.md) | SimBroker costs/fills; IBKR adapter, paper vs live gating |
 | [dashboard.md](dashboard.md) | Dashboard sections, controls, API endpoints, WebSocket |
 | [runbook.md](runbook.md) | Install, configure, run, backtest, test, troubleshoot |
-| [research.md](research.md) | Evidence review behind every strategy and risk rule (with sources) |
+| [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
+| [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
+| [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
 | [superpowers/specs/2026-09-11-auto-invest-design.md](superpowers/specs/2026-09-11-auto-invest-design.md) | Approved design spec |
 | [superpowers/plans/2026-09-11-auto-invest-v1.md](superpowers/plans/2026-09-11-auto-invest-v1.md) | Implementation plan (v1) |
 

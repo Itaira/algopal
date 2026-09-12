@@ -6,7 +6,10 @@
 ## SimBroker (default, demo money)
 
 - Starting cash `SIM_STARTING_CASH` (default $100,000); cash and positions persist across restarts.
-- Market fills at the last quote ± 0.05% slippage; commission $0.005/share, minimum $1 (IBKR-like).
+- Market fills at the last quote ± `SLIPPAGE_PCT` (0.05%); commission `COMMISSION_PER_SHARE` (default
+  $0.005, minimum `MIN_COMMISSION` $1, matching IBKR Pro; set 0 for IBKR Lite, which is US-residents only).
+- Partial exits (`submit_exit(symbol, qty)` with qty < held) reduce the position and record the slice in the
+  position's `meta.partials`; realized P&L on close includes the partials.
 - Bracket children are simulated: stops/targets are checked on every quote and every completed bar.
   If a bar hits both, the stop is assumed to fill (conservative). Gaps through a stop fill at the close.
 - Buy-stop entries stay "working" until the price crosses the trigger.
@@ -25,8 +28,14 @@ Implemented with `ib_async` against TWS or IB Gateway running on the same machin
 
 Gating: connecting to a live port or a non-`DU` (non-paper) account raises unless both gates are set.
 Brackets are placed as parent + OCA stop + OCA take-profit (children GTC, `transmit` chained). `sync()`
-reconciles fills into the store; `update_stop` modifies the stop child; `flatten_all` cancels and
-market-sells everything.
+reconciles fills into the store; `update_stop` modifies the stop child; partial exits resize both children
+and market-sell the slice; `flatten_all` cancels and market-sells everything. With `BROKER=ibkr` the fast
+layer streams real-time 5-second bars from the same connection (needs a US stock market-data subscription,
+roughly $4.50–15/month for consolidated NYSE/NASDAQ data; IEX/Cboe One feeds are free but partial).
+
+Note on day trading: FINRA's pattern-day-trader rule ($25k minimum) was eliminated effective 4 June 2026;
+some brokers still enforce it during the transition (until October 2027). Check your account's intraday
+margin settings.
 
 ### Enabling IBKR paper
 

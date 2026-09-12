@@ -174,6 +174,20 @@ async function loadBacktests() {
   if (!rows.length) tb.innerHTML = `<tr><td colspan="9" class="muted">No backtests yet — run: python -m auto_invest.backtest run</td></tr>`;
   for (const b of rows) { const m = b.metrics || {}; const mc = b.monte_carlo || {}; tb.innerHTML += `<tr><td>${b.strategy}</td><td class="num">${signed(m.cagr, (v) => pct(v))}</td><td class="num">${fmt2(m.sharpe)}</td><td class="num neg">${pct(m.max_drawdown)}</td><td class="num">${m.n_trades ?? "–"}</td><td class="num">${pct(m.win_rate, 0)}</td><td class="num">${m.profit_factor == null ? "–" : fmt2(m.profit_factor)}</td><td class="num">${mc.p95_dd == null ? "–" : pct(mc.p95_dd)}</td><td class="muted">${m.start || ""} → ${m.end || ""}</td></tr>`; }
 }
+async function loadIntraday() {
+  const d = await api("/intraday");
+  const tb = $("fastAgents").querySelector("tbody"); tb.innerHTML = "";
+  const agents = Object.entries(d.agents || {});
+  if (!agents.length) tb.innerHTML = `<tr><td colspan="8" class="muted">No fast agents registered</td></tr>`;
+  for (const [k, v] of agents) tb.innerHTML += `<tr><td>${k}</td><td><span class="state ${v.state}">${v.state}${v.day_blocked ? " · day cap" : ""}</span></td><td class="num">${pct(v.weight, 0)}</td><td class="num">${v.trades_today}</td><td class="num">${v.open}</td><td class="num">${v.win_rate_today == null ? "–" : pct(v.win_rate_today, 0)}</td><td class="num">${signed(v.realized_today, fmt$)}</td><td class="num">${signed(v.unrealized, fmt$)}</td></tr>`;
+  $("intradayMeta").textContent = `— ${d.stream.kind} · ${d.stream.symbols.length} symbols · tick ${d.tick_seconds}s · last bar update ${d.stream.last_update ? new Date(d.stream.last_update).toLocaleTimeString() : "–"}`;
+  $("fastNote").textContent = `Commission assumed $${d.commission_per_share}/share (COMMISSION_PER_SHARE; 0 for IBKR Lite). Fast agents flatten everything by 15:55 ET.`;
+  const ib = $("inplay").querySelector("tbody"); ib.innerHTML = "";
+  const items = (d.watchlist && d.watchlist.items) || [];
+  if (!items.length) ib.innerHTML = `<tr><td colspan="6" class="muted">Scanner runs 9:35–10:30 ET on market days</td></tr>`;
+  for (const it of items) { const tr = document.createElement("tr"); tr.innerHTML = `<td><a href="#" data-sym="${it.symbol}">${it.symbol}</a></td><td class="num">${fmt2(it.score)}</td><td class="num">${fmt2(it.rvol)}</td><td class="num">${signed(it.gap, (v) => pct(v, 1))}</td><td class="num">${fmt2(it.price)}</td><td>${it.catalyst ? "news" : ""}</td>`; tr.querySelector("a").onclick = (e) => { e.preventDefault(); $("symbol").value = it.symbol; $("interval").value = "1m"; loadChart(); }; ib.appendChild(tr); }
+}
+
 async function loadTrades() {
   const rows = await api("/trades?n=40"); const tb = $("trades").querySelector("tbody"); tb.innerHTML = "";
   if (!rows.length) tb.innerHTML = `<tr><td colspan="8" class="muted">No closed trades yet</td></tr>`;
@@ -182,7 +196,7 @@ async function loadTrades() {
 
 // ---------- boot ----------
 async function refresh() { renderStatus(await api("/status")); }
-async function slow() { await Promise.all([loadEquity(), loadNews(), loadStats(), loadBacktests(), loadTrades()]); }
+async function slow() { await Promise.all([loadEquity(), loadNews(), loadStats(), loadBacktests(), loadTrades(), loadIntraday()]); }
 async function boot() {
   settings = await api("/settings"); fillProfile(settings.profile);
   renderAlloc(await api("/strategies"));

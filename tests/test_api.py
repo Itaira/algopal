@@ -46,7 +46,7 @@ def test_allocations_and_agent_toggle(client):
     assert client.post("/api/agents/rsi2_reversion/resume").status_code == 200
     assert client.post("/api/agents/nope/pause").status_code == 404
     strategies = client.get("/api/strategies").json()
-    assert len(strategies) == 8 and all("doc_ref" in s for s in strategies)
+    assert len(strategies) >= 8 and all("doc_ref" in s for s in strategies)
 
 
 def test_kill_and_resume(client):
@@ -79,3 +79,10 @@ def test_websocket(client):
     with client.websocket_connect("/ws") as ws:
         data = ws.receive_json()
         assert data["status"]["mode"] == "SIM"
+
+
+def test_intraday_endpoint_and_1m_bars(client):
+    d = client.get("/api/intraday").json()
+    assert "agents" in d and "stream" in d and d["tick_seconds"] > 0
+    b = client.get("/api/bars/SPY?interval=1m&limit=30").json()
+    assert len(b["bars"]) == 30

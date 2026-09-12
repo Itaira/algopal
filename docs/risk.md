@@ -18,6 +18,11 @@ Location: `auto_invest/risk/`. Evidence: `research.md` section 8.
 | Losing-streak cooldown (24h) after N losses | 3 | 5 | 7 |
 | News veto on strongly negative sentiment | on | on | off |
 
+| Fast layer: risk per trade | 0.25% | 0.5% | 1% |
+| Fast layer: open positions per agent | 2 | 3 | 5 |
+| Fast layer: entries per agent per day | 12 | 25 | 40 |
+| Fast layer: per-agent daily loss (entries paused for the day) | 1% | 1.5% | 2.5% |
+
 Any slider change makes a `custom` profile. Profiles persist in the settings table.
 
 ## Position sizing (`sizing.py`)
@@ -48,6 +53,13 @@ loss, losing-streak cooldown, max positions, sector cap, correlation cap (≥ 3 
 
 Each strategy agent owns a capital slice (allocation × equity). If the slice's own P&L drawdown reaches
 10%, the agent pauses itself; the user can resume it from the dashboard.
+
+## Fast exits (v2)
+
+Declared per signal, executed identically in backtests and live (`risk/fast_exits.py`): partial take-profit at
++R with the stop raised to breakeven, chandelier trail on 1-minute ATR, "no progress" time stop (exit if the
+trade is not +0.5R after N bars), maximum hold, and market-on-close. Research note: partials reduce variance
+but have no published expectancy benefit, so most fast strategies ship with them off by default.
 
 ## Kill switch
 

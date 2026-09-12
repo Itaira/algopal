@@ -14,7 +14,10 @@ run.py ─► auto_invest.app.create_app()
    │    ├─ ScannerAgent (15m)  universe → watchlist
    │    ├─ ResearchAgent (10m) news → Claude/rule sentiment, earnings dates
    │    ├─ ForecastAgent (6h)  GARCH vol + Monte Carlo fan
-   │    └─ StrategyAgent × 8   signals → risk pipeline → bracket orders → position management
+   │    ├─ StreamAgent (5s)    1-minute bar stream → SimBroker marks, buy-stop fills, stale-entry cancels
+   │    ├─ IntradayScanner     9:35–10:30 ET "stocks in play" (RVOL, gap/ATR, catalyst) → intraday watchlist
+   │    ├─ StrategyAgent × 8   swing (daily) + 5-min: signals → risk pipeline → brackets → management
+   │    └─ StrategyAgent × 6   fast (1-minute): wake every 5 s, act on each completed bar, fast exits
    ├─ FastAPI routes (/api/*) + WebSocket (/ws)   auto_invest/api/
    └─ Dashboard (static HTML/JS)                  auto_invest/dashboard/
 ```
@@ -36,6 +39,22 @@ run.py ─► auto_invest.app.create_app()
    evaluates the breaker, writes equity snapshots.
 6. **StrategyAgent.manage_positions** calls `strategy.manage(position, bars, ctx)` every cycle: trailing
    stops (chandelier), breakeven, time stops, signal exits, MOC for intraday.
+
+## Fast intraday layer (v2)
+
+- `BarStream` (`data/stream.py`) keeps rolling 1-minute bars. `PollingStream` polls yfinance 1-minute data
+  (about a minute of delay, 7 days of history) and is the default with the SimBroker; `IBKRStream` aggregates
+  ib_async 5-second real-time bars and warms up from IBKR 1-minute history when `BROKER=ibkr`
+  (`STREAM=auto|polling|ibkr`).
+- Fast strategy agents (`timeframe == "1m"`) run every `FAST_TICK_SECONDS`. They only compute signals for
+  symbols with a newly completed bar (per-agent marks), manage positions every tick, and enforce per-agent
+  caps: `fast_max_positions`, `fast_max_day_trades`, `fast_daily_loss` (entries paused for the session).
+- Fast exits (`risk/fast_exits.py`) are declared on the `Signal` and stored with the position
+  (`meta.exit_plan`): partial at +R with breakeven, chandelier trail on 1-minute ATR, no-progress time stop,
+  max-hold time stop. The same function drives the backtester and the live agent; partial exits go through
+  `broker.submit_exit(symbol, qty)` (SimBroker and IBKR both reduce the position and resize the bracket).
+- All fast positions carry `exit_at_close` and are flattened at 15:55 ET; buy-stop entries are cancelled
+  after their `entry_valid_bars` or at 15:30.
 
 ## Timing rules
 

@@ -211,6 +211,10 @@ def get_bars(symbol: str, request: Request, interval: str = "1d", limit: int = 4
     symbol = symbol.upper()
     if interval == "1d":
         df = orch.provider.get_daily([symbol], years=2).get(symbol)
+    elif interval == "1m":
+        df = orch.stream.get(symbol)
+        if df is None or df.empty:
+            df = orch.provider.get_intraday([symbol], interval="1m", days=3).get(symbol)
     else:
         df = orch.provider.get_intraday([symbol], interval=interval, days=10).get(symbol)
     if df is None or df.empty:
@@ -231,6 +235,31 @@ def get_bars(symbol: str, request: Request, interval: str = "1d", limit: int = 4
     pos = repo.open_positions_symbol(symbol)
     return dict(symbol=symbol, interval=interval, bars=bars, markers=markers,
                 stop=pos[0]["stop"] if pos else None, target=pos[0]["target"] if pos else None)
+
+
+@router.get("/intraday")
+def get_intraday(request: Request):
+    """Fast-layer status: stocks in play, today's trades per fast agent, day P&L, stream health."""
+    repo, orch = _repo(request), _orch(request)
+    wl = repo.get_setting("intraday_watchlist") or {}
+    closed = repo.closed_positions_today()
+    per_agent: dict[str, dict] = {}
+    for key, strat in orch.strategies.items():
+        if strat.timeframe != "1m":
+            continue
+        rows = [c for c in closed if c["strategy"] == key]
+        openp = repo.open_positions(strategy=key)
+        unreal = sum((orch.price(p["symbol"], p["avg_price"]) - p["avg_price"]) * p["qty"] for p in openp)
+        pnl = [c["realized_pnl"] or 0.0 for c in rows]
+        a = orch.strategy_agents.get(key)
+        per_agent[key] = dict(trades_today=len(rows), open=len(openp), realized_today=sum(pnl), unrealized=unreal,
+                              win_rate_today=(sum(1 for x in pnl if x > 0) / len(pnl)) if pnl else None,
+                              day_blocked=bool(a and a.day_blocked), weight=orch.allocations.get(key, 0.0),
+                              state=a.state if a else "n/a")
+    return dict(watchlist=wl, agents=per_agent, trades_today=closed[:100],
+                stream=dict(kind=type(orch.stream).__name__, symbols=sorted(orch.stream.subscribed),
+                            last_update=orch.stream.last_update.isoformat() if orch.stream.last_update else None),
+                tick_seconds=orch.settings.fast_tick_seconds, commission_per_share=orch.settings.commission_per_share)
 
 
 @router.get("/backtests")
