@@ -1,6 +1,8 @@
 """Pydantic request bodies for the control API."""
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -34,3 +36,7 @@ class BacktestRequest(BaseModel):
 
 class ParamsUpdate(BaseModel):
     params: dict
+
+
+class OptimizeRequest(BaseModel):
+    mode: Literal["quick", "thorough"] = "quick"

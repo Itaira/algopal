@@ -12,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from .agents.orchestrator import Orchestrator
 from .api.routes import router, status_payload
 from .api.ws import Hub, serve
+from .backtest.optimize import OptimizerJobs
 from .config import Settings, get_settings
 from .data.fake_provider import FakeProvider
 from .store.repo import Repo
@@ -59,6 +60,7 @@ def create_app(settings: Settings | None = None, repo: Repo | None = None, provi
 
     app = FastAPI(title="auto-invest", version="0.1.0", lifespan=lifespan)
     app.state.settings, app.state.repo, app.state.orch, app.state.hub = settings, repo, orch, hub
+    app.state.optimizer = OptimizerJobs(repo)
     app.include_router(router)
 
     @app.websocket("/ws")

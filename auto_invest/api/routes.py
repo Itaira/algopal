@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, Request
 from ..risk.profile import PROFILES
 from ..strategies import explain, param_meta
 from ..strategies.registry import all_strategies
-from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, ParamsUpdate, ProfileUpdate
+from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, OptimizeRequest, ParamsUpdate, ProfileUpdate
 
 router = APIRouter(prefix="/api")
 
@@ -191,6 +191,36 @@ def get_strategy_symbols(key: str, request: Request):
         last.setdefault(sig["symbol"], sig)
     return [dict(symbol=sym, held=sym in held, price=orch.prices.get(sym), last_signal=last.get(sym))
             for sym in agent.symbols()]
+
+
+@router.post("/strategies/{key}/optimize")
+def start_optimize(key: str, body: OptimizeRequest, request: Request):
+    orch = _orch(request)
+    if key not in orch.strategies:
+        raise HTTPException(404, f"unknown strategy {key}")
+    try:
+        job_id = request.app.state.optimizer.start(key, body.mode, orch)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from None
+    return request.app.state.optimizer.get(job_id)
+
+
+@router.get("/strategies/{key}/optimize/latest")
+def latest_optimize(key: str, request: Request):
+    return request.app.state.optimizer.latest(key)
+
+
+@router.get("/optimize/{job_id}")
+def get_optimize(job_id: str, request: Request):
+    job = request.app.state.optimizer.get(job_id)
+    if job is None:
+        raise HTTPException(404, "unknown optimization job")
+    return job
+
+
+@router.post("/optimize/{job_id}/cancel")
+def cancel_optimize(job_id: str, request: Request):
+    return dict(cancelled=request.app.state.optimizer.cancel(job_id))
 
 
 @router.get("/agents/{name}/explain")
