@@ -10,7 +10,7 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | regime_etf | Regime ETF Trend | daily | strong | 20% | §1 |
 | xs_momentum | 12-1 Cross-Sectional Momentum | daily | strong | 20% | §3 |
 | rsi2_reversion | Connors RSI(2) Mean Reversion | daily | moderate | 15% | §2 |
-| orb_stocks_in_play | Opening Range Breakout (stocks in play) | 5-min | moderate | 5% (under evaluation) | §5 |
+| orb_stocks_in_play | Opening Range Breakout, 5-minute (superseded by orb_v2) | 5-min | moderate | 0% | §5 |
 | donchian_breakout | Donchian 20/10 Breakout | daily | moderate | 10% | §1 |
 | earnings_gap | Earnings Gap-and-Go | daily | moderate | 10% | §7 |
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 5% | §6 |

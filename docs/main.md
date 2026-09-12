@@ -1,7 +1,7 @@
 # auto-invest — project index
 
 An agentic paper-trading platform for US stocks. A manager agent orchestrates scanner, research,
-forecast and eight strategy agents 24/7; every entry carries a stop-loss, a portfolio circuit breaker
+forecast and fourteen strategy agents (eight swing, six fast intraday) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
 **Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added: 1-minute bar
@@ -17,7 +17,7 @@ adapter built and gated behind two explicit flags; never enabled unless the user
 | Doc | What it covers |
 |---|---|
 | [architecture.md](architecture.md) | Components, data flow, agent loop, storage, error handling |
-| [strategies.md](strategies.md) | The eight strategies: rules, parameters, evidence, backtest results |
+| [strategies.md](strategies.md) | All strategies (8 swing + 6 intraday): rules, parameters, evidence, backtest results |
 | [risk.md](risk.md) | Risk profiles, sizing, stops, circuit breaker ladder, kill switch |
 | [broker.md](broker.md) | SimBroker costs/fills; IBKR adapter, paper vs live gating |
 | [dashboard.md](dashboard.md) | Dashboard sections, controls, API endpoints, WebSocket |
