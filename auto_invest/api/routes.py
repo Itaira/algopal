@@ -128,8 +128,15 @@ def agent_toggle(name: str, body: AgentToggle, request: Request):
 @router.get("/strategies")
 def get_strategies(request: Request):
     orch = _orch(request)
-    return [s.describe() | {"weight": orch.allocations.get(k, 0.0), "enabled": orch.agent_enabled(k)}
+    return [_jsonable(s.describe()) | {"weight": orch.allocations.get(k, 0.0), "enabled": orch.agent_enabled(k),
+                                       "summary": explain.STRATEGIES.get(k, {}).get("summary", s.description)}
             for k, s in orch.strategies.items()]
+
+
+@router.get("/explain/agents")
+def get_agents_explain():
+    """Plain-English descriptions of the support agents (scanner, research, ...)."""
+    return explain.AGENTS
 
 
 def _jsonable(v):
@@ -194,7 +201,7 @@ def get_strategy_symbols(key: str, request: Request):
 
 
 @router.post("/strategies/{key}/optimize")
-def start_optimize(key: str, body: OptimizeRequest, request: Request):
+async def start_optimize(key: str, body: OptimizeRequest, request: Request):
     orch = _orch(request)
     if key not in orch.strategies:
         raise HTTPException(404, f"unknown strategy {key}")
@@ -370,8 +377,19 @@ def get_intraday(request: Request):
 
 
 @router.get("/backtests")
-def get_backtests(request: Request):
-    return _repo(request).get_backtests()
+def get_backtests(request: Request, summary: bool = False):
+    rows = _repo(request).get_backtests()
+    if summary:
+        return [{k: v for k, v in r.items() if k not in ("equity", "trades")} for r in rows]
+    return rows
+
+
+@router.get("/backtests/{name}")
+def get_backtest(name: str, request: Request):
+    row = next((r for r in _repo(request).get_backtests() if r["strategy"] == name), None)
+    if row is None:
+        raise HTTPException(404, f"no backtest for {name}")
+    return row
 
 
 @router.post("/backtests/run")

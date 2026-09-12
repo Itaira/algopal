@@ -198,13 +198,15 @@ class OptimizerJobs:
         if strat.timeframe != "daily":
             notes.insert(0, "Intraday bots are optimized on about 59 days of 5-minute bars, the longest free "
                             "history. Treat the result as a hint, not proof.")
-        self.jobs[job_id] = dict(
+        job = dict(
             id=job_id, key=key, mode=mode, status="loading", created=datetime.now(UTC).isoformat(),
             finished=None, done=0, total=len(cands), eta_s=None, elapsed_s=0.0, symbols=len(symbols),
             varied=sorted(cands[0]), baseline=cands[0], rows=[dict(params=c, **{"is": None, "oos": None}) for c in cands],
             recommended=None, reason="", split_date=None, period=None, notes=notes, error=None,
             workers=workers or max(1, min(6, (os.cpu_count() or 2) - 2)))
-        self._tasks[job_id] = asyncio.create_task(self._run(job_id, orch, symbols))
+        loop = asyncio.get_running_loop()  # must be called from the event loop (async route)
+        self.jobs[job_id] = job
+        self._tasks[job_id] = loop.create_task(self._run(job_id, orch, symbols))
         return job_id
 
     async def _run(self, job_id: str, orch, symbols: list[str]) -> None:

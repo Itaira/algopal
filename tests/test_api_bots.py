@@ -70,3 +70,21 @@ def test_agent_explain(ctx):
     assert c.get("/api/agents/scanner/explain").json()["summary"]
     assert c.get("/api/agents/rsi2_reversion/explain").json()["buys_when"]
     assert c.get("/api/agents/ghost/explain").status_code == 404
+
+
+def test_optimize_route_starts_job(ctx, monkeypatch):
+    c, app, *_ = ctx
+    started = {}
+
+    async def fake_run(self, job_id, orch, symbols):
+        started["id"] = job_id
+        self.jobs[job_id]["status"] = "done"
+
+    monkeypatch.setattr("auto_invest.backtest.optimize.OptimizerJobs._run", fake_run)
+    monkeypatch.setattr("auto_invest.data.universe.load_universe", lambda d: [{"symbol": "AAA"}, {"symbol": "BBB"}])
+    r = c.post("/api/strategies/rsi2_reversion/optimize", json={"mode": "quick"})
+    assert r.status_code == 200, r.text
+    job = r.json()
+    assert job["total"] >= 2 and job["rows"][0]["params"]["entry_rsi"] == 10.0
+    assert c.get(f"/api/optimize/{job['id']}").status_code == 200
+    assert c.get("/api/strategies/rsi2_reversion/optimize/latest").json()["id"] == job["id"]

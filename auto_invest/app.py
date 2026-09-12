@@ -71,5 +71,8 @@ def create_app(settings: Settings | None = None, repo: Repo | None = None, provi
     def index():
         return FileResponse(DASHBOARD_DIR / "index.html")
 
-    app.mount("/static", StaticFiles(directory=DASHBOARD_DIR), name="static")
+    # Built React app (web/ -> vite build). Hashed files live under /assets.
+    assets = DASHBOARD_DIR / "assets"
+    assets.mkdir(parents=True, exist_ok=True)
+    app.mount("/assets", StaticFiles(directory=assets), name="assets")
     return app
