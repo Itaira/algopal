@@ -4,6 +4,7 @@ from this, and `validate` is the single gate for user edits. tests/test_explain_
 every default parameter of every strategy is described here."""
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -412,7 +413,7 @@ def _coerce(name: str, m: dict, raw: Any) -> Any:
         num = float(raw)
     except (TypeError, ValueError):
         raise ValueError(f"{name}: expected a number") from None
-    if num != num:
+    if math.isnan(num):
         raise ValueError(f"{name}: expected a number")
     if kind in ("int", "optional_int"):
         if num != int(num):

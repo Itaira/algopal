@@ -169,14 +169,13 @@ AGENTS: dict[str, dict] = {
     "manager": dict(
         summary="The supervisor. Every minute it checks the whole account against the risk limits and can "
                 "halt all trading.",
-        does=["Marks positions to market and records equity", "Runs the circuit breaker: daily loss, drawdown "
-              "ladder, losing streaks", "Publishes the market regime (risk-on or risk-off)",
+        does=["Marks positions to market and records equity",
+              "Runs the circuit breaker: daily loss, drawdown ladder, losing streaks", "Publishes the market regime (risk-on or risk-off)",
               "Watches every agent and restarts stuck ones"],
         produces="Equity curve, breaker state, regime flag"),
     "scanner": dict(
         summary="Builds the daily watchlist the swing bots trade from.",
-        does=["Every 15 minutes ranks the S&P 500 plus key ETFs by liquidity, volatility, "
-              "momentum and relative volume", "Keeps the top names as the watchlist"],
+        does=["Every 15 minutes ranks the S&P 500 plus key ETFs by liquidity, volatility, momentum and relative volume", "Keeps the top names as the watchlist"],
         produces="Watchlist of about 60-80 symbols"),
     "research": dict(
         summary="Reads the news for watched and held stocks and scores its tone.",
@@ -203,7 +202,7 @@ AGENTS: dict[str, dict] = {
 
 def overlays(key: str, p: dict) -> list[dict]:
     """Indicators to draw on the chart for this strategy, following its current parameters."""
-    sma = lambda n, label=None: dict(type="sma", length=int(n), label=label or f"SMA {int(n)}")  # noqa: E731
+    sma = lambda n, label=None: dict(type="sma", length=int(n), label=label or f"SMA {int(n)}")
     out: dict[str, list[dict]] = {
         "regime_etf": [sma(p.get("sma_len", 200))],
         "xs_momentum": [sma(p.get("sma_trend", 200))],

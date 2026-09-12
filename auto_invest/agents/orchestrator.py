@@ -11,18 +11,27 @@ import pandas as pd
 from ..broker.sim import SimBroker
 from ..risk.circuit_breaker import CircuitBreaker, Decision, PortfolioState
 from ..risk.profile import RiskProfile
+from ..strategies import param_meta
 from ..strategies.registry import all_strategies
 from ..data.stream import IBKRStream, PollingStream
 from .base import BaseAgent
 from .forecast import ForecastAgent
 from .intraday_scanner import IntradayScanner
 from .stream_agent import StreamAgent
-from .market_hours import is_market_open
+from .market_hours import is_market_open, market_clock
 from .research import ResearchAgent
 from .scanner import ScannerAgent
 from .strategy_agent import StrategyAgent
 
 log = logging.getLogger("orchestrator")
+
+
+def _norm(v):
+    return list(v) if isinstance(v, tuple) else v
+
+
+def _fmt(d: dict) -> str:
+    return ", ".join(f"{k}={_norm(v)}" for k, v in d.items())
 
 
 class ManagerLoop(BaseAgent):
@@ -42,7 +51,8 @@ class Orchestrator:
         self.broker = broker
         saved = repo.get_setting("risk_profile")
         self.profile = RiskProfile.from_dict(saved) if saved else RiskProfile.from_name(settings.risk_profile)
-        self.strategies = {k: cls() for k, cls in all_strategies().items()}
+        self.strategy_overrides: dict[str, dict] = self._load_overrides()
+        self.strategies = {k: cls(**self.strategy_overrides.get(k, {})) for k, cls in all_strategies().items()}
         defaults = {k: s.default_weight for k, s in self.strategies.items()}
         self.allocations: dict[str, float] = {**defaults, **(repo.get_setting("allocations") or {})}
         self._enabled: dict[str, bool] = repo.get_setting("agents_enabled") or {}
@@ -68,6 +78,44 @@ class Orchestrator:
         self.strategy_agents: dict[str, StrategyAgent] = {k: StrategyAgent(s, self) for k, s in self.strategies.items()}
         wl = repo.get_setting("intraday_watchlist") or {}
         self.stream.subscribe(wl.get("symbols", []) + ["SPY", "QQQ"])
+
+    def _load_overrides(self) -> dict[str, dict]:
+        """Saved parameter edits, re-validated so a bad row cannot stop the platform from starting."""
+        saved = self.repo.get_setting("strategy_params") or {}
+        out: dict[str, dict] = {}
+        for key, upd in saved.items():
+            if key not in all_strategies():
+                continue
+            try:
+                out[key] = param_meta.validate(key, upd)
+            except ValueError as e:
+                log.warning("ignoring saved params for %s: %s", key, e)
+        return out
+
+    def set_strategy_params(self, key: str, updates: dict) -> dict:
+        """Validate, persist and apply parameter edits to the live strategy. Returns current params."""
+        clean = param_meta.validate(key, updates)
+        defaults = all_strategies()[key].default_params()
+        merged = {**self.strategy_overrides.get(key, {}), **clean}
+        overrides = {k: v for k, v in merged.items() if _norm(v) != _norm(defaults.get(k))}
+        self.strategy_overrides[key] = overrides
+        self._save_overrides()
+        self.strategies[key].params.update(clean)
+        self.repo.add_log(key, f"parameters changed by user: {_fmt(clean)}")
+        return self.strategies[key].params
+
+    def reset_strategy_params(self, key: str) -> dict:
+        self.strategy_overrides.pop(key, None)
+        self._save_overrides()
+        strat = self.strategies[key]
+        strat.params.clear()
+        strat.params.update(strat.default_params())
+        self.repo.add_log(key, "parameters reset to defaults by user")
+        return strat.params
+
+    def _save_overrides(self) -> None:
+        self.repo.set_setting("strategy_params", {k: {n: _norm(v) for n, v in d.items()}
+                                                  for k, d in self.strategy_overrides.items() if d})
 
     def _build_stream(self):
         mode = self.settings.stream
@@ -268,7 +316,7 @@ class Orchestrator:
                     manual_halt=self.manual_halt, breaker=dict(allowed=d.allowed, halt=d.halt,
                                                               size_multiplier=d.size_multiplier, reasons=d.reasons),
                     regime_on=self.regime_on, regime=self.regime_detail, profile=self.profile.to_dict(),
-                    allocations=self.allocations, market_open=is_market_open(),
+                    allocations=self.allocations, market_open=is_market_open(), market=market_clock(),
                     intraday=self.repo.get_setting("intraday_watchlist") or {},
                     stream=dict(kind=type(self.stream).__name__, symbols=len(self.stream.subscribed),
                                 last_update=self.stream.last_update.isoformat() if self.stream.last_update else None),

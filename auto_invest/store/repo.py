@@ -137,13 +137,15 @@ class Repo:
             s.add(m.AgentLog(ts=utcnow(), agent=agent, level=level, message=message[:4000]))
             s.commit()
 
-    def latest_logs(self, n: int = 100, agent: str | None = None) -> list[dict]:
+    def latest_logs(self, n: int = 100, agent: str | None = None, level: str | None = None) -> list[dict]:
         with self.Session() as s:
             q = select(m.AgentLog).order_by(m.AgentLog.id.desc()).limit(n)
             if agent:
                 q = q.where(m.AgentLog.agent == agent)
+            if level:
+                q = q.where(m.AgentLog.level == level.upper())
             rows = s.execute(q).scalars().all()
-            return [dict(ts=r.ts.isoformat(), agent=r.agent, level=r.level, message=r.message)
+            return [dict(id=r.id, ts=r.ts.isoformat(), agent=r.agent, level=r.level, message=r.message)
                     for r in reversed(rows)]
 
     def add_agent_run(self, agent: str, started: datetime, ok: bool, message: str = "") -> None:
@@ -187,9 +189,12 @@ class Repo:
             s.commit()
             return row.id
 
-    def recent_signals(self, n: int = 100) -> list[dict]:
+    def recent_signals(self, n: int = 100, strategy: str | None = None) -> list[dict]:
         with self.Session() as s:
-            rows = s.execute(select(m.SignalRow).order_by(m.SignalRow.id.desc()).limit(n)).scalars().all()
+            q = select(m.SignalRow).order_by(m.SignalRow.id.desc()).limit(n)
+            if strategy:
+                q = q.where(m.SignalRow.strategy == strategy)
+            rows = s.execute(q).scalars().all()
             return [dict(id=r.id, strategy=r.strategy, symbol=r.symbol, ts=r.ts.isoformat(), side=r.side,
                          entry=r.entry, stop=r.stop, target=r.target, strength=r.strength, acted=r.acted,
                          meta=json.loads(r.meta_json)) for r in rows]

@@ -46,3 +46,13 @@ def next_open(now: datetime | None = None) -> datetime:
     while cand.weekday() >= 5:
         cand += timedelta(days=1)
     return cand
+
+
+def market_clock(now: datetime | None = None) -> dict:
+    """Snapshot for the dashboard clock: open flag, next open, minutes to close (while open)."""
+    n = now_et(now)
+    is_open = is_market_open(n)
+    return dict(open=is_open, now_et=n.isoformat(), next_open=next_open(n).isoformat(),
+                close_et=n.replace(hour=16, minute=0, second=0, microsecond=0).isoformat() if is_open else None,
+                minutes_to_close=round(minutes_to_close(n), 1) if is_open else None,
+                note="Regular session 09:30-16:00 ET, weekdays; exchange holidays are not modeled.")

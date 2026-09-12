@@ -8,8 +8,9 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from ..risk.profile import PROFILES
+from ..strategies import explain, param_meta
 from ..strategies.registry import all_strategies
-from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, ProfileUpdate
+from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, ParamsUpdate, ProfileUpdate
 
 router = APIRouter(prefix="/api")
 
@@ -131,6 +132,82 @@ def get_strategies(request: Request):
             for k, s in orch.strategies.items()]
 
 
+def _jsonable(v):
+    if isinstance(v, tuple):
+        return list(v)
+    if isinstance(v, dict):
+        return {k: _jsonable(x) for k, x in v.items()}
+    return v
+
+
+def strategy_detail(orch, key: str) -> dict:
+    if key not in orch.strategies:
+        raise HTTPException(404, f"unknown strategy {key}")
+    s = orch.strategies[key]
+    params = _jsonable(dict(s.params))
+    return s.describe() | dict(params=params, defaults=_jsonable(s.default_params()), meta=param_meta.meta_for(key),
+                               overrides=_jsonable(orch.strategy_overrides.get(key, {})),
+                               explain=explain.STRATEGIES.get(key, {}), evidence_note=explain.EVIDENCE.get(s.evidence, ""),
+                               overlays=explain.overlays(key, s.params), weight=orch.allocations.get(key, 0.0),
+                               enabled=orch.agent_enabled(key))
+
+
+@router.get("/strategies/{key}")
+def get_strategy_detail(key: str, request: Request):
+    return strategy_detail(_orch(request), key)
+
+
+@router.put("/strategies/{key}/params")
+def put_strategy_params(key: str, body: ParamsUpdate, request: Request):
+    orch = _orch(request)
+    if key not in orch.strategies:
+        raise HTTPException(404, f"unknown strategy {key}")
+    try:
+        orch.set_strategy_params(key, body.params)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return strategy_detail(orch, key)
+
+
+@router.post("/strategies/{key}/params/reset")
+def reset_strategy_params(key: str, request: Request):
+    orch = _orch(request)
+    if key not in orch.strategies:
+        raise HTTPException(404, f"unknown strategy {key}")
+    orch.reset_strategy_params(key)
+    return strategy_detail(orch, key)
+
+
+@router.get("/strategies/{key}/symbols")
+def get_strategy_symbols(key: str, request: Request):
+    """What this bot is looking at right now: its candidate symbols plus anything it holds."""
+    orch, repo = _orch(request), _repo(request)
+    agent = orch.strategy_agents.get(key)
+    if agent is None:
+        raise HTTPException(404, f"unknown strategy {key}")
+    held = {p["symbol"] for p in repo.open_positions(key)}
+    last: dict[str, dict] = {}
+    for sig in repo.recent_signals(n=400, strategy=key):
+        last.setdefault(sig["symbol"], sig)
+    return [dict(symbol=sym, held=sym in held, price=orch.prices.get(sym), last_signal=last.get(sym))
+            for sym in agent.symbols()]
+
+
+@router.get("/agents/{name}/explain")
+def get_agent_explain(name: str, request: Request):
+    orch = _orch(request)
+    if name in orch.strategies:
+        return strategy_detail(orch, name)["explain"]
+    if name in explain.AGENTS:
+        return explain.AGENTS[name]
+    raise HTTPException(404, f"unknown agent {name}")
+
+
+@router.get("/logs")
+def get_logs(request: Request, agent: str | None = None, level: str | None = None, n: int = 300):
+    return _repo(request).latest_logs(n=max(1, min(n, 1000)), agent=agent, level=level)
+
+
 @router.get("/settings")
 def get_settings(request: Request):
     orch = _orch(request)
@@ -187,8 +264,8 @@ def get_news(request: Request, n: int = 60, symbol: str | None = None):
 
 
 @router.get("/signals")
-def get_signals(request: Request, n: int = 100):
-    return _repo(request).recent_signals(n=n)
+def get_signals(request: Request, n: int = 100, strategy: str | None = None):
+    return _repo(request).recent_signals(n=n, strategy=strategy)
 
 
 @router.get("/sentiment/{symbol}")

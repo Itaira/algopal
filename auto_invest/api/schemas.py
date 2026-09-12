@@ -30,3 +30,7 @@ class BacktestRequest(BaseModel):
     strategy: str = "all"
     years: int = Field(5, ge=1, le=15)
     symbols: list[str] | None = None
+
+
+class ParamsUpdate(BaseModel):
+    params: dict
