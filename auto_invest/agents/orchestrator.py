@@ -12,8 +12,11 @@ from ..broker.sim import SimBroker
 from ..risk.circuit_breaker import CircuitBreaker, Decision, PortfolioState
 from ..risk.profile import RiskProfile
 from ..strategies.registry import all_strategies
+from ..data.stream import IBKRStream, PollingStream
 from .base import BaseAgent
 from .forecast import ForecastAgent
+from .intraday_scanner import IntradayScanner
+from .stream_agent import StreamAgent
 from .market_hours import is_market_open
 from .research import ResearchAgent
 from .scanner import ScannerAgent
@@ -59,12 +62,26 @@ class Orchestrator:
         self.research = ResearchAgent(repo, provider, settings, scorer=scorer)
         self.forecast = ForecastAgent(repo, provider, settings)
         self.manager = ManagerLoop(self)
+        self.stream = self._build_stream()
+        self.stream_agent = StreamAgent(self, interval_s=float(settings.fast_tick_seconds))
+        self.intraday_scanner = IntradayScanner(self)
         self.strategy_agents: dict[str, StrategyAgent] = {k: StrategyAgent(s, self) for k, s in self.strategies.items()}
+        wl = repo.get_setting("intraday_watchlist") or {}
+        self.stream.subscribe(wl.get("symbols", []) + ["SPY", "QQQ"])
+
+    def _build_stream(self):
+        mode = self.settings.stream
+        if mode == "auto":
+            mode = "ibkr" if self.settings.broker == "ibkr" else "polling"
+        if mode == "ibkr" and hasattr(self.broker, "ib"):
+            return IBKRStream(self.broker.ib)
+        return PollingStream(self.provider)
 
     # ---- lifecycle ----
     @property
     def agents(self) -> list[BaseAgent]:
-        return [self.manager, self.scanner, self.research, self.forecast, *self.strategy_agents.values()]
+        return [self.manager, self.scanner, self.research, self.forecast, self.stream_agent, self.intraday_scanner,
+                *self.strategy_agents.values()]
 
     async def start_all(self) -> None:
         await self.broker.connect()
@@ -252,6 +269,9 @@ class Orchestrator:
                                                               size_multiplier=d.size_multiplier, reasons=d.reasons),
                     regime_on=self.regime_on, regime=self.regime_detail, profile=self.profile.to_dict(),
                     allocations=self.allocations, market_open=is_market_open(),
+                    intraday=self.repo.get_setting("intraday_watchlist") or {},
+                    stream=dict(kind=type(self.stream).__name__, symbols=len(self.stream.subscribed),
+                                last_update=self.stream.last_update.isoformat() if self.stream.last_update else None),
                     started_at=self.started_at.isoformat() if self.started_at else None,
                     agents=[a.status() | ({"weight": self.allocations.get(a.name, 0.0),
                                            "enabled": self.agent_enabled(a.name),

@@ -28,7 +28,9 @@ def _load_all():
     import importlib
 
     for mod in ("regime_etf", "xs_momentum", "rsi2_reversion", "donchian_breakout", "ttm_squeeze",
-                "candle_confluence", "orb_stocks_in_play", "earnings_gap"):
+                "candle_confluence", "orb_stocks_in_play", "earnings_gap",
+                # v2 fast intraday (1-minute) strategies
+                "orb_v2", "noise_band_momentum", "last30_momentum", "gap_fill", "vwap_pullback", "intraday_reversal"):
         try:
             importlib.import_module(f"auto_invest.strategies.{mod}")
         except ModuleNotFoundError as e:

@@ -7,15 +7,18 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from ..broker.base import BrokerError, OrderRequest
+from ..risk import fast_exits
 from ..risk.sizing import kelly_from_trades, size_position
 from ..strategies.base import Context, PositionView, Signal, Strategy
 from .base import BaseAgent
-from .market_hours import is_after_close, is_market_open, minutes_to_close, session_date
+from .market_hours import is_after_close, is_market_open, minutes_since_open, minutes_to_close, session_date
 
 
 class StrategyAgent(BaseAgent):
     def __init__(self, strategy: Strategy, orch, interval_s: float | None = None):
-        interval = interval_s or (60 if strategy.timeframe == "5m" else 300)
+        fast = strategy.timeframe == "1m"
+        interval = interval_s or (float(getattr(orch.settings, "fast_tick_seconds", 5.0)) if fast
+                                  else 60 if strategy.timeframe == "5m" else 300)
         super().__init__(strategy.key, interval, orch.repo)
         self.strategy = strategy
         self.orch = orch
@@ -24,6 +27,9 @@ class StrategyAgent(BaseAgent):
         self.peak_slice_equity: float | None = None
         self.max_agent_drawdown = 0.10
         self.bars: dict[str, pd.DataFrame] = {}
+        self.fast = fast
+        self.marks: dict[str, pd.Timestamp] = {}     # last bar ts per symbol already evaluated (fast agents)
+        self.day_blocked: str | None = None          # session date when the per-agent daily loss cap tripped
 
     # ---- capital ----
     @property
@@ -54,7 +60,10 @@ class StrategyAgent(BaseAgent):
 
     # ---- data ----
     def symbols(self) -> list[str]:
-        wl = [w["symbol"] for w in self.repo.get_watchlist()]
+        if self.fast:
+            wl = (self.repo.get_setting("intraday_watchlist") or {}).get("symbols", [])
+        else:
+            wl = [w["symbol"] for w in self.repo.get_watchlist()]
         held = [p["symbol"] for p in self.repo.open_positions(self.strategy.key)]
         syms = list(dict.fromkeys(held + self.strategy.universe(wl)))
         if self.strategy.timeframe == "5m":
@@ -64,6 +73,11 @@ class StrategyAgent(BaseAgent):
     def fetch_bars(self, symbols: list[str]) -> dict[str, pd.DataFrame]:
         if not symbols:
             return {}
+        if self.fast:
+            self.orch.stream.subscribe(symbols)
+            bars = {s: self.orch.stream.get(s) for s in symbols}
+            self.bars = {s: df for s, df in bars.items() if df is not None and len(df) >= self.strategy.warmup_bars}
+            return self.bars
         if self.strategy.timeframe == "5m":
             bars = self.orch.provider.get_intraday(symbols, interval="5m", days=20)
         else:
@@ -96,6 +110,8 @@ class StrategyAgent(BaseAgent):
         managed = await self.manage_positions()
         if managed:
             msgs.append(f"managed {managed}")
+        if self.fast:
+            return await self.run_fast(bars, msgs)
         intraday = self.strategy.timeframe == "5m"
         if intraday:
             if is_market_open():
@@ -130,6 +146,40 @@ class StrategyAgent(BaseAgent):
                     self.pending = []
                     msgs.append(f"{n} queued orders executed at open")
         return "; ".join(msgs) or "idle"
+
+    # ---- fast (1-minute) path ----
+    async def run_fast(self, bars: dict[str, pd.DataFrame], msgs: list[str]) -> str:
+        if not is_market_open():
+            self.marks.clear()
+            return "; ".join(msgs + ["market closed"])
+        if minutes_to_close() <= 5:
+            n = await self.flatten_moc()
+            return "; ".join(msgs + [f"MOC exits {n}"])
+        session = str(session_date())
+        if self.day_blocked == session:
+            return "; ".join(msgs + ["daily loss cap: no new entries today"])
+        if minutes_since_open() < 1 or minutes_to_close() < 15:
+            return "; ".join(msgs + ["outside entry window"])
+        fresh = [s for s in self.orch.stream.new_bars_since(self.marks) if s in bars]
+        if not fresh:
+            return "; ".join(msgs + ["no new bars"])
+        for s in fresh:
+            self.marks[s] = self.orch.stream.last_ts(s)
+        prof = self.orch.profile
+        equity = self.orch.equity
+        realized = sum(p["realized_pnl"] or 0.0 for p in self.repo.closed_positions_today(self.strategy.key))
+        _, unreal = self.strategy_pnl()
+        if equity > 0 and (realized + unreal) <= -prof.fast_daily_loss * equity:
+            self.day_blocked = session
+            self.log(f"per-agent daily loss cap hit ({realized + unreal:,.0f}); entries paused until tomorrow", "WARN")
+            return "; ".join(msgs + ["daily loss cap tripped"])
+        if self.repo.positions_opened_today(self.strategy.key) >= prof.fast_max_day_trades:
+            return "; ".join(msgs + ["max day trades reached"])
+        if len(self.repo.open_positions(self.strategy.key)) >= prof.fast_max_positions:
+            return "; ".join(msgs + ["max fast positions"])
+        sigs = self.compute_signals({s: bars[s] for s in fresh})
+        n = await self.execute(sigs)
+        return "; ".join(msgs + [f"{len(fresh)} bars, {len(sigs)} signals, {n} orders"])
 
     def compute_signals(self, bars: dict[str, pd.DataFrame]) -> list[Signal]:
         ctx = self.context()
@@ -177,7 +227,8 @@ class StrategyAgent(BaseAgent):
                                    if p["realized_pnl"] is not None]) if self.orch.profile.kelly_cap else None
         tilt = 1.0 + 0.25 * max(-1.0, min(1.0, self.orch.sentiment(sig.symbol)))
         qty = size_position(self.orch.equity, entry, sig.stop, self.orch.profile, kelly_fraction=kelly,
-                            size_multiplier=decision.size_multiplier * max(0.1, min(1.0, sig.strength)) * tilt)
+                            size_multiplier=decision.size_multiplier * max(0.1, min(1.0, sig.strength)) * tilt,
+                            risk_override=self.orch.profile.fast_risk_per_trade if self.fast else None)
         cap = self.slice_equity() - self.open_notional()
         qty = min(qty, int(cap // entry)) if cap > 0 else 0
         if qty <= 0:
@@ -188,7 +239,9 @@ class StrategyAgent(BaseAgent):
                            take_profit=sig.target, strategy=self.strategy.key, ref_price=entry,
                            meta={**sig.meta, "hold_max_bars": sig.hold_max_bars, "exit_at_close": sig.exit_at_close,
                                  "initial_risk": entry - sig.stop, "signal_ts": str(sig.ts),
-                                 "timeframe": self.strategy.timeframe})
+                                 "timeframe": self.strategy.timeframe, "exit_plan": sig.exit_plan(),
+                                 "entry_valid_bars": sig.meta.get("entry_valid_bars"),
+                                 "created_at": datetime.now(UTC).isoformat()})
         try:
             order = await self.orch.broker.submit_bracket(req)
         except BrokerError as e:
@@ -212,10 +265,35 @@ class StrategyAgent(BaseAgent):
             view = PositionView(symbol=p["symbol"], strategy=self.strategy.key, qty=p["qty"], avg_price=p["avg_price"],
                                 stop=p["stop"], target=p["target"], opened=opened, bars_held=bars_held,
                                 highest=max(p.get("highest") or 0.0, float(df["high"].iloc[-1])), meta=meta)
-            hold_max = meta.get("hold_max_bars")
-            if hold_max is not None and bars_held >= int(hold_max):
-                await self._exit(p, "time")
-                n += 1
+            plan = meta.get("exit_plan") or {"hold_max_bars": meta.get("hold_max_bars")}
+            initial_risk = float(meta.get("initial_risk") or max(p["avg_price"] - p["stop"], 1e-9))
+            partial_done = bool(meta.get("partials"))
+            acted = False
+            for act in fast_exits.evaluate(plan, p["avg_price"], p["stop"], p["qty"], initial_risk, bars_held,
+                                           view.highest, df.iloc[-1], df, partial_done):
+                if act.kind == "partial" and 0 < act.qty < p["qty"]:
+                    try:
+                        o = await self.orch.broker.submit_exit(p["symbol"], act.qty, act.reason)
+                        self.log(f"PARTIAL {p['symbol']} sold {act.qty} @ {o.filled_price:.2f} ({act.reason})")
+                        n += 1
+                    except Exception as e:  # noqa: BLE001
+                        self.log(f"partial exit failed for {p['symbol']}: {e}", "WARN")
+                    if act.new_stop is not None and act.new_stop > p["stop"]:
+                        await self.orch.broker.update_stop(p["symbol"], float(act.new_stop))
+                        p["stop"] = float(act.new_stop)
+                elif act.kind == "stop" and act.new_stop is not None and act.new_stop > p["stop"]:
+                    new_stop = float(min(act.new_stop, self.orch.price(p["symbol"], p["avg_price"]) * 0.999))
+                    if new_stop > p["stop"]:
+                        await self.orch.broker.update_stop(p["symbol"], new_stop)
+                        self.log(f"{p['symbol']} stop -> {new_stop:.2f} ({act.reason})")
+                        p["stop"] = new_stop
+                        n += 1
+                elif act.kind == "exit":
+                    await self._exit(p, act.reason)
+                    n += 1
+                    acted = True
+                    break
+            if acted:
                 continue
             try:
                 instr = self.strategy.manage(view, df, ctx)
