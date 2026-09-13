@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { hueAt, hueFor, hueStyle } from "../lib/hue";
 import { ArrowUpRight, Binoculars, Brain, Newspaper, ShieldCheck, Sparkle, Lightning } from "@phosphor-icons/react";
 import "../styles/overview.css";
 import { useLive } from "../lib/live";
@@ -95,7 +96,7 @@ export function Overview() {
               </ArcGauge>
               <div className="gauge-legend">
                 <LegendDot color="var(--series-1)" label="In positions" value={money(invested)} />
-                <LegendDot color="rgb(255 255 255 / 0.12)" label="Cash" value={money(s.cash)} />
+                <LegendDot color="rgb(189 179 224 / 0.12)" label="Cash" value={money(s.cash)} />
                 <LegendDot color="transparent" label={<>Bots may use up to <b className={allocTotal > 1 ? "down" : ""}>{pct(allocTotal, 0)}</b> of equity</>} />
               </div>
             </div>
@@ -118,10 +119,10 @@ export function Overview() {
             const b = sparkOf(a.name);
             const name = strategies?.find((x) => x.key === a.name)?.name ?? a.name;
             return (
-              <a key={a.name} className="bot-card" href={href(`/bots/${a.name}`)}>
+              <a key={a.name} className="bot-card" href={href(`/bots/${a.name}`)} style={hueStyle(hueFor(a.name))}>
                 <div className="top"><StateBadge state={a.state} enabled={a.enabled} /><span className="tag">{pct(a.weight ?? 0, 0)} capital</span></div>
                 <div className="name">{name}</div>
-                <Sparkline values={b?.spark ?? []} width={208} height={42} label={b ? `Backtest equity, ${pctSigned(b.metrics.total_return)}` : undefined} />
+                <Sparkline values={b?.spark ?? []} width={208} height={42} color="var(--hue)" label={b ? `Backtest equity, ${pctSigned(b.metrics.total_return)}` : undefined} />
                 <div className="row">
                   <div><div className="k">Backtest</div><div className={`v ${tone(b?.metrics.total_return)}`}>{b ? pctSigned(b.metrics.total_return) : "Not run"}</div></div>
                   <div style={{ textAlign: "right" }}><div className="k">Live P&amp;L</div><div className={`v ${tone(pnl)}`}>{moneySigned(pnl)}</div></div>
@@ -134,8 +135,8 @@ export function Overview() {
 
       <Card title="How a trade happens" sub="Every trade passes these five steps, in order" flush className="rise">
         <div className="flow">
-          {steps.map((st) => (
-            <a key={st.title} className="flow-step" href={href(st.to)}>
+          {steps.map((st, i) => (
+            <a key={st.title} className="flow-step" href={href(st.to)} style={hueStyle(hueAt(i))}>
               <span className="flow-node"><st.icon size={18} weight="light" />{st.a && <span className={`dot ${st.a.state}`} />}</span>
               <h3>{st.title}</h3>
               <p>{st.text}</p>

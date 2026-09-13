@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { hueAt, hueStyle } from "../lib/hue";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, CheckCircle, Target, WarningCircle } from "@phosphor-icons/react";
 import "../styles/roadmap.css";
@@ -22,9 +23,9 @@ export function PhaseBar({ phases, labels = true }: { phases: RoadmapPhase[]; la
   return (
     <div style={{ display: "grid", gap: 6, minWidth: 0 }}>
       <div className="rm-bar" role="img" aria-label={phases.map((p) => `${p.label || p.title}: ${p.done} of ${p.total} done`).join(", ")}>
-        {phases.map((p) => <div key={p.id} className="rm-seg" title={`${p.label} ${p.title}: ${p.done} of ${p.total}`}><span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} /></div>)}
+        {phases.map((p, i) => <div key={p.id} className="rm-seg" style={hueStyle(hueAt(i))} title={`${p.label} ${p.title}: ${p.done} of ${p.total}`}><span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} /></div>)}
       </div>
-      {labels && <div className="rm-seg-labels" aria-hidden="true">{phases.map((p) => <span key={p.id}>{p.label ? p.label.replace("Phase ", "P") : ""} {p.title}</span>)}</div>}
+      {labels && <div className="rm-seg-labels" aria-hidden="true">{phases.map((p, i) => <span key={p.id} style={{ color: hueAt(i) }}>{p.label ? p.label.replace("Phase ", "P") : ""} {p.title}</span>)}</div>}
     </div>
   );
 }
@@ -109,7 +110,7 @@ export default function Roadmap() {
               <button type="button" className="btn sm" onClick={() => jump(data.next!.id)}>Show it <ArrowRight size={13} /></button>
             </div>
           ) : (
-            <div className="rm-next" style={{ background: "var(--up-soft)", borderColor: "rgb(62 207 142 / 0.35)" }}>
+            <div className="rm-next" style={{ background: "var(--up-soft)", borderColor: "rgb(90 227 174 / 0.35)" }}>
               <CheckCircle size={18} weight="fill" className="up" /><span className="t">Every item is done. Review the success criteria against three months of paper results.</span>
             </div>
           )}
@@ -128,11 +129,11 @@ export default function Roadmap() {
         <span className="src">Source of truth: docs/{data.path}. Ticking an item here edits that file.</span>
       </div>
 
-      {phases.map((p) => {
+      {phases.map((p, pi) => {
         const items = p.items.filter((i) => visible(i.done));
         const complete = p.total > 0 && p.done === p.total;
         return (
-          <Card key={p.id} className={`rm-phase rise${complete ? " complete" : ""}`} flush
+          <Card key={p.id} className={`rm-phase rise${complete ? " complete" : ""}`} style={hueStyle(hueAt(pi))} flush
             title={<span className="rm-phase-title"><span className="lbl">{p.label}{complete && <span className="tag strong">Complete</span>}</span><span>{p.title}</span></span>}
             actions={
               <span className="rm-ring">

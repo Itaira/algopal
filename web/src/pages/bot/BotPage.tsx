@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { hueFor, hueStyle } from "../../lib/hue";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowFatLinesDown, ArrowFatLinesUp, BookOpenText, ChartLineUp, Lightning, Pause, Play, Scroll, ShieldCheck, Sparkle, SlidersHorizontal, TrendUp, WarningCircle,
@@ -278,7 +279,7 @@ function StrategyPage({ bot, agent }: { bot: StrategyDetail; agent?: AgentStatus
 
   return (
     <div className="page">
-      <Card hero className="bot-hero rise">
+      <Card hero className="bot-hero rise" style={hueStyle(hueFor(bot.key))}>
         <div className="bh">
           <div>
             <h1 className="bh-name">{bot.name}</h1>
@@ -326,7 +327,7 @@ function SupportAgentPage({ agent }: { agent: AgentStatus }) {
   const e = ex?.[agent.name];
   return (
     <div className="page">
-      <Card hero className="bot-hero rise">
+      <Card hero className="bot-hero rise" style={hueStyle(hueFor(agent.name))}>
         <div className="bh">
           <div>
             <h1 className="bh-name">{AGENT_LABEL[agent.name] ?? agent.name}</h1>

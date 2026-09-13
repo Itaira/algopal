@@ -1,58 +1,69 @@
-/* Nightglass: design tokens. Every color, size and duration in the app comes from here.
-   Series colors were validated with the dataviz palette checker on the dark card surface (#101218). */
+/* "Studio" tokens (v4.1, 2026-09-13): flat near-black surfaces, square edges, hairline lavender-grey rules,
+   one solid lavender action color and a varied identity palette (each bot, phase and step gets its own hue).
+   Chart series were validated with the dataviz palette checker on the card surface (#0f0d15). */
 :root {
   color-scheme: dark;
 
-  /* ground and surfaces */
-  --bg: #07080b;
-  --card-base: #0e1016;
-  --card-top: rgb(255 255 255 / 0.05);
-  --card-bottom: rgb(255 255 255 / 0.015);
-  --card-line: rgb(255 255 255 / 0.07);
-  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --shell: rgb(255 255 255 / 0.025);
-  --raise: rgb(255 255 255 / 0.04);
-  --raise-2: rgb(255 255 255 / 0.07);
-  --raise-3: rgb(255 255 255 / 0.1);
-  --line: rgb(255 255 255 / 0.06);
-  --line-2: rgb(255 255 255 / 0.11);
-  --glass: rgb(16 18 24 / 0.72);
+  /* ground and surfaces: flat, no gradients, no glows */
+  --bg: #08070c;
+  --card-base: #0f0d15;
+  --card-top: transparent;
+  --card-bottom: transparent;
+  --card-line: rgb(189 179 224 / 0.14);
+  --card-highlight: none;
+  --shell: transparent;
+  --raise: #14121c;
+  --raise-2: #1a1824;
+  --raise-3: #221f2e;
+  --line: rgb(189 179 224 / 0.1);
+  --line-2: rgb(189 179 224 / 0.2);
+  --glass: #0c0a12;
 
   /* legacy names kept so older page styles keep working */
   --bg-0: var(--bg);
   --bg-1: var(--card-base);
-  --bg-2: rgb(255 255 255 / 0.045);
-  --bg-3: rgb(255 255 255 / 0.08);
-  --bg-inset: rgb(0 0 0 / 0.25);
+  --bg-2: #14121c;
+  --bg-3: #1d1a27;
+  --bg-inset: #0a0910;
 
   /* ink */
-  --text-1: #f2f3f6;
-  --text-2: #9ba1ad;
-  --text-3: #646a77;
+  --text-1: #ede9f3;
+  --text-2: #9a93ac;
+  --text-3: #6b6480;
 
-  /* one accent: action, selection, focus, active navigation */
-  --accent: #5b7ff2;
-  --accent-strong: #819dff;
-  --accent-ink: #ffffff;
-  --accent-soft: rgb(91 127 242 / 0.16);
-  --accent-line: rgb(129 157 255 / 0.45);
-  --accent-glow: rgb(91 127 242 / 0.35);
+  /* one action color: primary buttons, selection, focus, active navigation */
+  --accent: #9b87f5;
+  --accent-strong: #b3a3ff;
+  --accent-ink: #0b0914;
+  --accent-soft: rgb(155 135 245 / 0.14);
+  --accent-line: rgb(155 135 245 / 0.55);
+  --accent-glow: transparent;
 
-  /* status (reserved: never a chart series) */
-  --up: #3ecf8e;
-  --up-soft: rgb(62 207 142 / 0.14);
-  --down: #ff5d73;
-  --down-soft: rgb(255 93 115 / 0.14);
-  --warn: #f0b44c;
-  --warn-soft: rgb(240 180 76 / 0.14);
+  /* status (reserved: never an identity or chart series color) */
+  --up: #5ae3ae;
+  --up-soft: rgb(90 227 174 / 0.12);
+  --down: #ff6b7d;
+  --down-soft: rgb(255 107 125 / 0.12);
+  --warn: #f3ac49;
+  --warn-soft: rgb(243 172 73 / 0.12);
   --info: var(--accent-strong);
   --info-soft: var(--accent-soft);
 
+  /* identity palette: a hue per bot / phase / step (marks, rules and small labels, not status) */
+  --hue-1: #9b87f5; /* lavender */
+  --hue-2: #c07af2; /* violet */
+  --hue-3: #e878c2; /* pink */
+  --hue-4: #ff9e7a; /* peach */
+  --hue-5: #f3ac49; /* amber */
+  --hue-6: #6fb6ff; /* sky */
+  --hue-7: #d579dc; /* orchid */
+  --hue-8: #f478a4; /* rose */
+
   /* chart series, fixed order, never cycled */
-  --series-1: #5b7ff2;
+  --series-1: #8574f5;
   --series-2: #bd8230;
-  --series-3: #22a08a;
-  --series-4: #a975e0;
+  --series-3: #c060d4;
+  --series-4: #23a07f;
 
   /* type */
   --font-sans: "Onest Variable", "Onest", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -70,6 +81,7 @@
   --fs-32: 2rem;
   --fs-40: 2.5rem;
   --fs-56: 3.5rem;
+  --track-label: 0.12em;
 
   /* space */
   --s-1: 4px;
@@ -82,27 +94,27 @@
   --s-10: 40px;
   --s-12: 48px;
 
-  /* radius: concentric (shell 28 = card 22 + 6 padding) */
-  --r-shell: 28px;
-  --r-card: 22px;
-  --r-inset: 14px;
-  --r-ctl: 10px;
-  --r-pill: 999px;
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 22px;
+  /* square edges everywhere */
+  --r-shell: 0;
+  --r-card: 0;
+  --r-inset: 0;
+  --r-ctl: 0;
+  --r-pill: 0;
+  --r-sm: 0;
+  --r-md: 0;
+  --r-lg: 0;
 
-  --nav-h: 64px;
-  --top-h: 64px;
+  --nav-h: 54px;
+  --top-h: 54px;
   --page-max: 1440px;
 
-  --shadow-pop: 0 24px 60px -18px rgb(0 0 0 / 0.75), 0 2px 10px rgb(0 0 0 / 0.4);
-  --shadow-card: 0 18px 40px -28px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 18px 40px -12px rgb(0 0 0 / 0.85);
+  --shadow-card: none;
   --ease: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --t-fast: 180ms;
-  --t-med: 280ms;
-  --t-slow: 480ms;
+  --t-fast: 140ms;
+  --t-med: 220ms;
+  --t-slow: 420ms;
 
   --z-sticky: 10;
   --z-nav: 20;

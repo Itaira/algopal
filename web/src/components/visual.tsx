@@ -4,7 +4,7 @@ import { isNum } from "../lib/format";
 import { InfoTip } from "./ui";
 
 /* ---------- Card ---------- */
-/** The standard surface. `hero` wraps it in a double bezel with an accent glow. */
+/** The standard surface: flat, square, hairline border. `hero` adds an accent rule on top. */
 export function Card({ title, sub, info, actions, children, flush, hero, glow, className = "", id, style }: {
   title?: ReactNode; sub?: ReactNode; info?: string; actions?: ReactNode; children: ReactNode; flush?: boolean; hero?: boolean; glow?: boolean;
   className?: string; id?: string; style?: React.CSSProperties;
@@ -64,16 +64,16 @@ export function DeltaPill({ pct, money, size, title }: { pct?: number | null; mo
 }
 
 /* ---------- SymbolTile ---------- */
-const TILE_HUES = [228, 262, 196, 32, 160, 300, 14, 250];
-/** Stands in for a company logo: ticker initials on a tinted tile (hue from a hash of the ticker, low chroma). */
+const TILE_HUES = [290, 310, 345, 40, 70, 245, 165, 5];
+/** Stands in for a company logo: ticker initials on a square tile tinted with one of the identity hues. */
 export function SymbolTile({ symbol, size }: { symbol: string; size?: "sm" | "lg" }) {
   let h = 0;
   for (const c of symbol) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   const hue = TILE_HUES[h % TILE_HUES.length];
   const style = {
-    "--tile-a": `oklch(0.34 0.07 ${hue})`,
-    "--tile-b": `oklch(0.2 0.035 ${hue})`,
-    "--tile-ink": `oklch(0.9 0.05 ${hue})`,
+    "--tile-b": `oklch(0.2 0.045 ${hue})`,
+    "--tile-line": `oklch(0.62 0.13 ${hue} / 0.55)`,
+    "--tile-ink": `oklch(0.84 0.11 ${hue})`,
   } as React.CSSProperties;
   return <span className={`symtile${size ? ` ${size}` : ""}`} style={style} aria-hidden="true">{symbol.replace(/[^A-Z]/gi, "").slice(0, 4)}</span>;
 }
@@ -91,7 +91,7 @@ export function SymbolCell({ symbol, sub }: { symbol: string; sub?: ReactNode })
 }
 
 /* ---------- Sparkline ---------- */
-/** 2px line, 10% area wash, end dot with a surface ring. Color follows direction unless given. */
+/** Thin line, 10% flat area wash, square end mark. Color follows direction unless an identity color is given. */
 export function Sparkline({ values, width = 120, height = 36, color, label }: { values: number[]; width?: number; height?: number; color?: string; label?: string }) {
   if (!values || values.length < 2) return <svg className="spark" width={width} height={height} aria-hidden="true" />;
   const min = Math.min(...values);
@@ -103,18 +103,11 @@ export function Sparkline({ values, width = 120, height = 36, color, label }: { 
   const pts = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
   const up = values[values.length - 1] >= values[0];
   const c = color ?? (up ? "var(--up)" : "var(--down)");
-  const id = `sg${Math.round(values[0] * 1000) % 100000}${values.length}${width}`;
   return (
     <svg className="spark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      <defs>
-        <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor={c} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`M${pts.join("L")}L${x(values.length - 1)},${height}L${x(0)},${height}Z`} fill={`url(#${id})`} />
-      <polyline points={pts.join(" ")} fill="none" stroke={c} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(values.length - 1)} cy={y(values[values.length - 1])} r="3.5" fill={c} stroke="var(--card-base)" strokeWidth="2" />
+      <path d={`M${pts.join("L")}L${x(values.length - 1)},${height}L${x(0)},${height}Z`} fill={c} fillOpacity="0.1" />
+      <polyline points={pts.join(" ")} fill="none" stroke={c} strokeWidth="1.75" strokeLinejoin="miter" strokeLinecap="square" />
+      <rect x={x(values.length - 1) - 3} y={y(values[values.length - 1]) - 3} width="6" height="6" fill={c} stroke="var(--card-base)" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -128,7 +121,7 @@ export function ArcGauge({ segments, size = 240, thickness = 18, children, label
   const cx = size / 2;
   const cy = size / 2;
   const circ = Math.PI * r;
-  const gap = 3;
+  const gap = 2;
   let acc = 0;
   const arc = (from: number, to: number) => {
     const a0 = Math.PI * (1 - from);
@@ -140,13 +133,13 @@ export function ArcGauge({ segments, size = 240, thickness = 18, children, label
   return (
     <div style={{ position: "relative", width: size, maxWidth: "100%", aspectRatio: `${size} / ${size / 2 + thickness / 2}` }}>
       <svg viewBox={`0 0 ${size} ${size / 2 + thickness / 2}`} width="100%" role="img" aria-label={label}>
-        <path d={arc(0, 1)} stroke="rgb(255 255 255 / 0.07)" strokeWidth={thickness} fill="none" strokeLinecap="round" />
+        <path d={arc(0, 1)} stroke="rgb(189 179 224 / 0.07)" strokeWidth={thickness} fill="none" strokeLinecap="butt" />
         {segments.filter((s) => s.value > 0.002).map((s) => {
           const from = acc;
           acc = Math.min(1, acc + s.value);
           const len = (acc - from) * circ;
           return (
-            <path key={s.label} d={arc(from, acc)} stroke={s.color} strokeWidth={thickness} fill="none" strokeLinecap="round"
+            <path key={s.label} d={arc(from, acc)} stroke={s.color} strokeWidth={thickness} fill="none" strokeLinecap="butt"
               strokeDasharray={`${Math.max(0, len - gap)} ${circ}`}>
               <title>{s.label}</title>
             </path>
@@ -162,7 +155,7 @@ export function ArcGauge({ segments, size = 240, thickness = 18, children, label
 export function LegendDot({ color, label, value }: { color: string; label: ReactNode; value?: ReactNode }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: "var(--fs-13)" }}>
-      <span style={{ width: 10, height: 10, borderRadius: 3, background: color, flex: "none" }} />
+      <span style={{ width: 10, height: 10, background: color, flex: "none" }} />
       <span className="muted" style={{ flex: 1 }}>{label}</span>
       {value !== undefined && <span className="num">{value}</span>}
     </div>

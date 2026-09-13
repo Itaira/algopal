@@ -196,7 +196,7 @@ const INTRADAY_ROWS: { key: string; label: string; help: string; value: (p: Prof
 ];
 
 /* neutral greys for the allocation arc; the hovered bot turns accent */
-const NEUTRAL = ["rgb(255 255 255 / 0.16)", "rgb(255 255 255 / 0.32)", "rgb(255 255 255 / 0.22)", "rgb(255 255 255 / 0.4)"];
+const NEUTRAL = ["rgb(189 179 224 / 0.16)", "rgb(189 179 224 / 0.32)", "rgb(189 179 224 / 0.22)", "rgb(189 179 224 / 0.4)"];
 
 export default function Risk() {
   const qc = useQueryClient();
@@ -474,7 +474,7 @@ export default function Risk() {
                 </div>
                 <div className="alloc-summary">
                   <LegendDot color={hot ? "var(--accent)" : NEUTRAL[1]} label={hot ? strategies.find((st) => st.key === hot)?.name ?? "Bot" : "Allocated to bots"} value={hot ? money((allocDraft[hot] ?? 0) * s.equity) : money(allocTotal * s.equity)} />
-                  <LegendDot color="rgb(255 255 255 / 0.07)" label="Unallocated" value={`${pct(remainder, 0)}, ${money(remainder * s.equity)}`} />
+                  <LegendDot color="rgb(189 179 224 / 0.07)" label="Unallocated" value={`${pct(remainder, 0)}, ${money(remainder * s.equity)}`} />
                   <p className="faint" style={{ fontSize: "var(--fs-12)", lineHeight: 1.55 }}>
                     Shares are of total equity ({money(s.equity)}). A bot set to 0% keeps watching and logging what it would have done, but it never places a trade.
                   </p>

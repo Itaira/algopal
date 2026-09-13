@@ -7,18 +7,19 @@ WebSocket pushes the `/api/status` payload every 3 s; other views poll through R
 
 Design spec: [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md).
 
-## Visual system ("Nightglass", v4, 2026-09-13)
+## Visual system ("Studio" retouch of v4, 2026-09-13)
 
-Replaced the v3 "Graphite" look (hairline panels, underline tabs) after the user found it plain. Contract:
-[superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md).
-Near-black ground with fixed ambient glows and grain, top-lit glass cards (22 px radius; hero cards in a
-double bezel), a floating pill navigation island with a round kill-switch button, a bottom dock on phones.
-One accent (`#5b7ff2`) for actions, selection and focus; mint `#3ecf8e` gains and coral `#ff5d73` losses,
-also used for candles; chart series in a fixed order validated with the dataviz palette checker. Onest for UI
-and big light-weight figures, Geist Mono for tickers, parameter values and logs. New primitives in
-`web/src/components/visual.tsx`: Card, Figure, DeltaPill, SymbolTile/SymbolCell (ticker tiles instead of
-logos), Sparkline, ArcGauge, LegendDot. No underline tabs: pill segmented controls, and on the bot page a
-sticky pill section nav with scroll-spy over one scrolling page (`?tab=` deep links scroll to a section).
+Layouts are v4 (bento overview, bot data cards, one-page bot view with sticky section nav, see
+[superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md)). On the
+user's request the look was retouched after adam-studio-app.vercel.app: flat near-black surfaces (no glows, grain,
+gradients or glass), square edges everywhere (all radius tokens are 0), hairline lavender-grey rules, a flat top
+bar with monospace uppercase navigation and an accent underline, solid lavender primary buttons with dark text,
+square chips, tags and segmented controls, heavy tight page titles, and big figures in Geist Mono.
+Colors are deliberately varied: one action color (lavender `#9b87f5`), status colors (mint `#5ae3ae` gains,
+coral `#ff6b7d` losses, amber `#f3ac49` warnings) and an identity palette `--hue-1..8` (lavender, violet, pink,
+peach, amber, sky, orchid, rose) so every bot, roadmap phase and pipeline step keeps its own color
+(`web/src/lib/hue.ts`): top rule, square marker and sparkline. Chart series stay in a fixed, validated order
+(`#8574f5 #bd8230 #c060d4 #23a07f`, dataviz checker: all checks pass on `#0f0d15`).
 
 ## Pages
 

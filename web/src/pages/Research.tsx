@@ -1,4 +1,5 @@
 import "../styles/research.css";
+import { hueFor, hueStyle } from "../lib/hue";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CalendarBlank, CaretDown, CaretUp, CircleNotch, Clock, Coins, Play, Shuffle, Timer, Warning } from "@phosphor-icons/react";
@@ -64,7 +65,7 @@ function PctFigure({ value, size = "lg" }: { value: number; size?: "lg" | "md" }
 
 function LeaderCard({ r, rank }: { r: Row; rank: number }) {
   return (
-    <a className={`card lead-card rise${rank === 1 ? " glow" : ""}`} href={href(`/bots/${r.baseKey}`, { tab: "performance" })} aria-label={`${r.displayName}, ranked ${rank} by Sharpe. Open its performance section.`}>
+    <a className={`card lead-card rise${rank === 1 ? " glow" : ""}`} style={hueStyle(hueFor(r.baseKey))} href={href(`/bots/${r.baseKey}`, { tab: "performance" })} aria-label={`${r.displayName}, ranked ${rank} by Sharpe. Open its performance section.`}>
       <span className="lead-top">
         <span className={`rank r${rank}`} aria-hidden="true">{rank}</span>
         <span className="lead-name">

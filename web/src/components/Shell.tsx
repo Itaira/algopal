@@ -22,11 +22,11 @@ function BrandMark() {
     <svg className="brand-mark" viewBox="0 0 30 30" aria-hidden="true">
       <defs>
         <linearGradient id="bm-g" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#5b7ff2" />
-          <stop offset="1" stopColor="#a975e0" />
+          <stop offset="0" stopColor="#9b87f5" />
+          <stop offset="1" stopColor="#c07af2" />
         </linearGradient>
       </defs>
-      <rect x="0.5" y="0.5" width="29" height="29" rx="10" fill="#141722" stroke="rgba(255,255,255,0.12)" />
+      <rect x="0.5" y="0.5" width="29" height="29" rx="10" fill="#14121c" stroke="rgba(255,255,255,0.12)" />
       <rect x="7" y="15" width="4" height="8" rx="2" fill="url(#bm-g)" opacity="0.5" />
       <rect x="13" y="11" width="4" height="12" rx="2" fill="url(#bm-g)" opacity="0.75" />
       <rect x="19" y="7" width="4" height="16" rx="2" fill="url(#bm-g)" />

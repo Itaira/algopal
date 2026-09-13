@@ -1,4 +1,5 @@
 import "../styles/bot.css";
+import { hueFor, hueStyle } from "../lib/hue";
 import type { ComponentType } from "react";
 import { Binoculars, Broadcast, Lightning, Newspaper, ShieldCheck, Waveform, Robot, type IconProps } from "@phosphor-icons/react";
 import { useLive } from "../lib/live";
@@ -20,7 +21,7 @@ function BotTile({ r, st, bt }: { r: Row; st?: StrategyStats; bt?: BacktestSumma
   const pnl = st ? st.realized + st.unrealized : 0;
   const weight = r.weight ?? 0;
   return (
-    <article className="bot-tile rise">
+    <article className="bot-tile rise" style={hueStyle(hueFor(r.name))}>
       <div className="bt-top">
         <StateBadge state={r.state} enabled={r.enabled} />
         <span className="spacer" />
@@ -31,7 +32,7 @@ function BotTile({ r, st, bt }: { r: Row; st?: StrategyStats; bt?: BacktestSumma
       <p className="bt-sum" title={r.summary}>{r.summary}</p>
       <div className="bt-chart">
         {bt ? (
-          <Sparkline values={bt.spark} width={280} height={44} label={`Backtest equity curve, ${pctSigned(bt.metrics.total_return)} over the test`} />
+          <Sparkline values={bt.spark} width={280} height={44} color="var(--hue)" label={`Backtest equity curve, ${pctSigned(bt.metrics.total_return)} over the test`} />
         ) : (
           <div style={{ height: 44, display: "grid", alignItems: "center" }}><span className="faint" style={{ fontSize: "var(--fs-12)" }}>No backtest yet. Run one from the bot's Performance section.</span></div>
         )}

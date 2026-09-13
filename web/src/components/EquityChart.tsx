@@ -8,7 +8,7 @@ const dayFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeri
 const timeFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** Equity over time: blue gradient area, dotted crosshair and a floating glass tooltip with the change vs the start. */
-export function EquityChart({ points, height = 260, base, intraday = true, color = "#5b7ff2" }: {
+export function EquityChart({ points, height = 260, base, intraday = true, color = "#9b87f5" }: {
   points: { time: number; value: number }[]; height?: number; base?: number; intraday?: boolean; color?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -20,7 +20,7 @@ export function EquityChart({ points, height = 260, base, intraday = true, color
     if (!el || points.length === 0) return;
     const chart = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: CHART_COLORS.text, fontFamily: "Onest Variable, system-ui, sans-serif", fontSize: 11 },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: CHART_COLORS.text, fontFamily: "Geist Mono Variable, ui-monospace, monospace", fontSize: 10 },
       grid: { vertLines: { visible: false }, horzLines: { color: CHART_COLORS.grid } },
       crosshair: {
         mode: CrosshairMode.Magnet,
@@ -34,8 +34,8 @@ export function EquityChart({ points, height = 260, base, intraday = true, color
       handleScale: false,
     });
     const s = chart.addSeries(AreaSeries, {
-      lineColor: color, lineWidth: 2, topColor: `${color}55`, bottomColor: `${color}00`, priceLineVisible: false,
-      crosshairMarkerRadius: 5, crosshairMarkerBorderColor: "#0e1016", crosshairMarkerBorderWidth: 2, crosshairMarkerBackgroundColor: color,
+      lineColor: color, lineWidth: 2, topColor: `${color}26`, bottomColor: `${color}26`, priceLineVisible: false,
+      crosshairMarkerRadius: 5, crosshairMarkerBorderColor: "#0f0d15", crosshairMarkerBorderWidth: 2, crosshairMarkerBackgroundColor: color,
       // a flat curve would otherwise repeat one label down the axis
       autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
         const r = orig();
