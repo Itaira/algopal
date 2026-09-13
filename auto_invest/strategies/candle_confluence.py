@@ -9,8 +9,9 @@ import math
 
 import pandas as pd
 
-from ..data.indicators import atr, ema, rsi, sma
-from ..data.patterns import active_patterns, inside_bar, pattern_score
+from ..data.indicators import ema
+from ..data.patterns import active_patterns
+from . import features as F
 from ..risk.stops import breakeven_stop, chandelier_stop, initial_stop
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, last_ts
 from .registry import register
@@ -59,17 +60,15 @@ class CandleConfluence(Strategy):
     # ---- setups ----
     def _reversal_signal(self, sym: str, df: pd.DataFrame) -> Signal | None:
         p = self.params
-        tail = df.iloc[-PATTERN_TAIL:]
-        score = float(pattern_score(tail).iloc[-1])
-        if score < p["min_pattern_score"]:
+        score = F.last(df, "pattern_score")
+        if not score >= p["min_pattern_score"]:
             return None
-        close = df["close"]
-        c = float(close.iloc[-1])
-        s_short = sma(close, p["sma_short"]).iloc[-1]
-        s_trend = sma(close, p["sma_trend"]).iloc[-1]
-        avg_vol = df["volume"].rolling(p["vol_len"], min_periods=p["vol_len"]).mean().shift(1).iloc[-1]
-        support = df["low"].rolling(p["support_len"], min_periods=p["support_len"]).min().shift(1).iloc[-1]
-        a = atr(df, p["atr_len"]).iloc[-1]
+        c = float(df["close"].iloc[-1])
+        s_short = F.last(df, "sma", "close", p["sma_short"])
+        s_trend = F.last(df, "sma", "close", p["sma_trend"])
+        avg_vol = F.last(df, "rolling_mean", "volume", p["vol_len"], 1)
+        support = F.last(df, "rolling_min", "low", p["support_len"], 1)
+        a = F.last(df, "atr", p["atr_len"])
         if any(not math.isfinite(float(v)) for v in (s_short, s_trend, avg_vol, support, a)):
             return None
         bar = df.iloc[-1]
@@ -87,11 +86,12 @@ class CandleConfluence(Strategy):
         return Signal(strategy=self.key, symbol=sym, ts=last_ts(df), entry_price=entry, stop=stop, side="long",
                       entry_type="stop", target=target, strength=min(1.0, score),
                       hold_max_bars=p["max_hold_bars"],
-                      meta={"patterns": active_patterns(tail), "setup": "reversal", "pattern_score": score})
+                      meta={"patterns": active_patterns(df.iloc[-PATTERN_TAIL:]), "setup": "reversal",
+                            "pattern_score": score})
 
     def _inside_bar_signal(self, sym: str, df: pd.DataFrame) -> Signal | None:
         p = self.params
-        if not bool(inside_bar(df.iloc[-PATTERN_TAIL:]).iloc[-1]):
+        if not F.last(df, "inside_bar") > 0:
             return None
         close = df["close"]
         c = float(close.iloc[-1])
@@ -114,7 +114,7 @@ class CandleConfluence(Strategy):
         for sym, df in bars.items():
             if sym in ctx.held or df is None or len(df) < need:
                 continue
-            if _adv(df) < p["min_adv"]:
+            if not F.last(df, "adv", 20) >= p["min_adv"]:
                 continue
             sig = self._reversal_signal(sym, df)
             if sig is None and p["inside_bar_enabled"]:
@@ -130,7 +130,7 @@ class CandleConfluence(Strategy):
             return None
         close = float(df["close"].iloc[-1])
         if _is_inside_bar_position(pos):
-            a = atr(df, p["atr_len"]).iloc[-1]
+            a = F.last(df, "atr", p["atr_len"])
             if not math.isfinite(float(a)):
                 return None
             highest = max(float(pos.highest), close)
@@ -139,7 +139,7 @@ class CandleConfluence(Strategy):
                 return ExitInstruction("trail", new_stop=new_stop)
             return None
         # reversal setup: RSI(2) exit, breakeven after +1R
-        r = rsi(df["close"], 2).iloc[-1]
+        r = F.last(df, "rsi", 2)
         risk = pos.initial_risk
         be = breakeven_stop(pos.avg_price, pos.avg_price - risk, close, r_multiple=1.0)
         new_stop = max(float(pos.stop), be) if be > pos.stop else None

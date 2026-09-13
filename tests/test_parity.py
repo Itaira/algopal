@@ -36,11 +36,14 @@ def synth(symbols, n=700, seed=3, start=date(2021, 1, 4), drift=0.0004):
         sigma = rng.uniform(0.012, 0.028)
         mu = drift + rng.normal(0, 0.0004)
         rets = rng.normal(mu, sigma, n)
-        close = rng.uniform(30, 250) * np.exp(np.cumsum(rets))
         gap = np.where(rng.random(n) < 0.012, rng.choice([-1, 1], n) * rng.uniform(0.05, 0.09, n), 0.0)
-        prev = np.r_[close[0], close[:-1]]
-        open_ = prev * (1 + rng.normal(0, sigma / 3, n) + gap)
-        close = np.where(gap > 0, np.maximum(close, open_ * (1 + rng.uniform(0, sigma, n))), close)
+        noise, lift = rng.normal(0, sigma / 3, n), rng.uniform(0, sigma, n)
+        open_, close = np.empty(n), np.empty(n)
+        prev = rng.uniform(30, 250)
+        for t in range(n):                     # each open follows the previous close; gap-ups hold their gains
+            open_[t] = prev * (1 + noise[t] + gap[t])
+            close[t] = open_[t] * np.exp(rets[t]) if gap[t] <= 0 else open_[t] * (1 + lift[t])
+            prev = close[t]
         high = np.maximum(open_, close) * (1 + np.abs(rng.normal(0, sigma / 2, n)))
         low = np.minimum(open_, close) * (1 - np.abs(rng.normal(0, sigma / 2, n)))
         vol = rng.lognormal(np.log(2e6), 0.35, n) * np.where(gap != 0, 4.0, 1.0)

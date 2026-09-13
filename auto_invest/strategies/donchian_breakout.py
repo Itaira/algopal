@@ -6,7 +6,7 @@ import math
 
 import pandas as pd
 
-from ..data.indicators import atr, donchian, sma
+from . import features as F
 from ..risk.stops import chandelier_stop, initial_stop
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, last_ts
 from .registry import register
@@ -41,19 +41,17 @@ class DonchianBreakout(Strategy):
         for sym, df in bars.items():
             if sym in ctx.held or df is None or len(df) < need:
                 continue
-            close = df["close"]
-            c = float(close.iloc[-1])
-            trend = sma(close, p["sma_trend"]).iloc[-1]
-            channel_high = donchian(df, p["entry_len"])["upper"].iloc[-1]
-            a = atr(df, p["atr_len"])
-            a_now = a.iloc[-1]
-            a_then = a.shift(p["atr_rising_lookback"]).iloc[-1]
+            c = float(df["close"].iloc[-1])
+            trend = F.last(df, "sma", "close", p["sma_trend"])
+            channel_high = F.last(df, "donchian_upper", p["entry_len"])
+            a_now = F.last(df, "atr", p["atr_len"])
+            a_then = F.last(df, "atr", p["atr_len"], back=p["atr_rising_lookback"])
             vals = (trend, channel_high, a_now, a_then)
             if any(not math.isfinite(float(v)) for v in vals):
                 continue
             if not (c > trend and c > channel_high and a_now > a_then):
                 continue
-            if _adv(df) < p["min_adv"]:
+            if not F.last(df, "adv", 20) >= p["min_adv"]:
                 continue
             stop = initial_stop(c, float(a_now), k=p["stop_atr"])
             if not stop < c:
@@ -68,8 +66,8 @@ class DonchianBreakout(Strategy):
         if df is None or len(df) < max(p["exit_len"], p["atr_len"]) + 2:
             return None
         close = float(df["close"].iloc[-1])
-        channel_low = donchian(df, p["exit_len"])["lower"].iloc[-1]
-        a = atr(df, p["atr_len"]).iloc[-1]
+        channel_low = F.last(df, "donchian_lower", p["exit_len"])
+        a = F.last(df, "atr", p["atr_len"])
         new_stop = None
         if math.isfinite(float(a)):
             highest = max(float(pos.highest), close)

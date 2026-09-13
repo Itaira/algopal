@@ -50,7 +50,7 @@ The recommendation is the best in-sample candidate that has a positive Sharpe in
 good as the current settings and 20+ in-sample trades; otherwise "keep the current settings". Results
 with in-sample Sharpe below 0.5 are labelled weak evidence. The optimizer never changes live settings:
 "Use these" loads a candidate into the settings form, and the user saves it. Quick mode is 30 stocks and
-12 combinations (about a minute for a daily bot); thorough is 80 stocks and 24 combinations. One job at
+12 combinations (seconds for most daily bots); thorough is 80 stocks and 24 combinations. One job at
 a time; the latest result per bot is saved in the settings table.
 
 ## Parameters and explanations

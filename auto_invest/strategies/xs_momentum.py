@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data.indicators import atr, realized_vol, sma
+from . import features as F
 from ..data.universe import ETFS
 from ..risk.stops import chandelier_stop, initial_stop
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, is_month_start, last_ts
@@ -63,10 +63,10 @@ class CrossSectionalMomentum(Strategy):
         px = float(close.iloc[-1])
         if px < p["min_price"]:
             return False, score
-        adv = self._adv(df)
+        adv = F.last(df, "adv", 20)
         if not np.isfinite(adv) or adv < p["min_adv"]:
             return False, score
-        s200 = sma(close, 200).iloc[-1]
+        s200 = F.last(df, "sma", "close", 200)
         if not np.isfinite(s200) or px <= s200:
             return False, score
         return True, score
@@ -92,13 +92,13 @@ class CrossSectionalMomentum(Strategy):
         out: list[Signal] = []
         for score, sym, df in ranked[:slots]:
             close = float(df["close"].iloc[-1])
-            a = atr(df, p["atr_len"]).iloc[-1]
+            a = F.last(df, "atr", p["atr_len"])
             if not np.isfinite(a) or a <= 0:
                 continue
             stop = initial_stop(close, float(a), k=p["stop_atr"])
             if stop >= close:
                 continue
-            rv = realized_vol(df["close"].astype(float), p["vol_len"]).iloc[-1]
+            rv = F.last(df, "realized_vol", p["vol_len"])
             strength = 1.0 if not np.isfinite(rv) or rv <= 0 else float(np.clip(p["target_vol"] / rv, 0.2, 1.0))
             out.append(Signal(strategy=self.key, symbol=sym, ts=last_ts(df), entry_price=close, stop=stop,
                               target=None, strength=strength, meta={"score": float(score), "rvol": float(rv)
@@ -112,11 +112,11 @@ class CrossSectionalMomentum(Strategy):
         close = df["close"].astype(float)
         if pos.bars_held >= 20 and is_month_start(df):
             score = self._score(close)
-            s200 = sma(close, 200).iloc[-1]
+            s200 = F.last(df, "sma", "close", 200)
             below = np.isfinite(s200) and float(close.iloc[-1]) < s200
             if (np.isfinite(score) and score <= 0) or below:
                 return ExitInstruction("rebalance", exit=True)
-        a = atr(df, p["atr_len"]).iloc[-1]
+        a = F.last(df, "atr", p["atr_len"])
         if not np.isfinite(a) or a <= 0:
             return None
         highest = max(float(pos.highest), float(df["high"].iloc[-1]))

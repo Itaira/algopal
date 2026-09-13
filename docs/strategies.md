@@ -195,6 +195,11 @@ bots are not covered by the replay: live they act on each completed 1-minute bar
 
 1. Subclass `Strategy` in a new module; set `key`, `name`, `timeframe`, `default_weight`, `evidence`,
    `doc_ref`, `warmup_bars`; implement `signals()` and `manage()` with parameters in `default_params()`.
+   Read indicators through `strategies/features.py` (`F.last(df, "atr", 14)`, `F.last(df, "sma", "close", 200,
+   back=1)`), not by computing them on `df`: live that is the same computation, in a backtest it is read from a
+   per-symbol cache computed once. Add new indicators to `FEATURES` only if their value does not depend on where the
+   504-bar window starts (rolling windows, short Wilder/EMA periods); compute long EMAs on the window directly.
+   `tests/test_features.py` must still show identical backtests with and without the cache.
 2. Decorate with `@register` and add the module name to `registry._load_all`.
 3. Add fire / no-fire tests on synthetic bars plus a backtest smoke test (see `tests/test_strategies_*.py`).
 4. Backtest: `python -m auto_invest.backtest run --strategy <key>`; review with the vendored

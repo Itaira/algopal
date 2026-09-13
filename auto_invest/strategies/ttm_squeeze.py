@@ -7,8 +7,9 @@ import math
 import numpy as np
 import pandas as pd
 
-from ..data.indicators import atr, bollinger, donchian, keltner, linreg_value, sma
+from ..data.indicators import bollinger, donchian, keltner, linreg_value, sma
 from ..risk.stops import chandelier_stop, initial_stop
+from . import features as F
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, last_ts
 from .registry import register
 
@@ -71,22 +72,21 @@ class TTMSqueeze(Strategy):
         for sym, df in bars.items():
             if sym in ctx.held or df is None or len(df) < need:
                 continue
-            sq = squeeze_on(df, p["bb_len"], p["bb_k"], p["kc_len"], p["kc_k"])
-            if bool(sq.iloc[-1]):
+            sq_args = (p["bb_len"], p["bb_k"], p["kc_len"], p["kc_k"])
+            if F.last(df, "squeeze_on", *sq_args) > 0:
                 continue  # still squeezed: no fire yet
-            n_sq = _consecutive_true_ending_at(sq, -2)
+            n_sq = int(F.last(df, "squeeze_run", *sq_args, back=1))
             if n_sq < p["min_squeeze_bars"]:
                 continue
-            close = df["close"]
-            c = float(close.iloc[-1])
-            trend = sma(close, p["sma_trend"]).iloc[-1]
-            hist = momentum_hist(df, p["mom_len"], tail=1).iloc[-1]
-            a = atr(df, p["atr_len"]).iloc[-1]
+            c = float(df["close"].iloc[-1])
+            trend = F.last(df, "sma", "close", p["sma_trend"])
+            hist = F.last(df, "ttm_momentum", p["mom_len"])
+            a = F.last(df, "atr", p["atr_len"])
             if any(not math.isfinite(float(v)) for v in (trend, hist, a)):
                 continue
             if not (hist > 0 and c > trend):
                 continue
-            if _adv(df) < p["min_adv"]:
+            if not F.last(df, "adv", 20) >= p["min_adv"]:
                 continue
             stop = initial_stop(c, float(a), k=p["stop_atr"])
             if not stop < c:
@@ -100,8 +100,8 @@ class TTMSqueeze(Strategy):
         p = self.params
         if df is None or len(df) < 2 * p["mom_len"] + p["flip_bars"] + 2:
             return None
-        hist = momentum_hist(df, p["mom_len"], tail=p["flip_bars"]).to_numpy(dtype=float)
-        a = atr(df, p["atr_len"]).iloc[-1]
+        hist = np.array([F.last(df, "ttm_momentum", p["mom_len"], back=k) for k in reversed(range(p["flip_bars"]))])
+        a = F.last(df, "atr", p["atr_len"])
         new_stop = None
         if math.isfinite(float(a)):
             highest = max(float(pos.highest), float(df["close"].iloc[-1]))

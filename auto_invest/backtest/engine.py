@@ -14,6 +14,7 @@ from ..market_calendar import ET, regular_session_mask, session_close_utc
 from ..risk import fast_exits
 from ..risk.profile import RiskProfile
 from ..risk.sizing import size_position
+from ..strategies import features as F
 from ..strategies.base import Context, PositionView, Strategy
 from . import metrics as m
 from .cash import describe as describe_yield, growth
@@ -79,7 +80,7 @@ class BacktestEngine:
                  starting_cash: float = 100_000.0, slippage: float = 0.0005, commission: float = 0.005,
                  min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
                  sentiment=None, max_new_per_bar: int = 5, entry_filter=None, protections=None,
-                 cash_yield: float | pd.Series = 0.0):
+                 cash_yield: float | pd.Series = 0.0, precompute: bool = True):
         self.strategy = strategy
         bars = {s: df for s, df in bars.items() if df is not None and len(df)}
         if strategy.timeframe != "daily":
@@ -105,6 +106,14 @@ class BacktestEngine:
         self.interest = 0.0
         self._rates_used: list[float] = []
         self._rf: dict = {}                # bar ts -> risk-free return credited at that bar
+        # speed: per-symbol arrays and position lookups, and (precompute=True) indicators computed once per symbol
+        # over the whole history (strategies/features.py); precompute=False recomputes them on every window
+        self.precompute = precompute
+        self._feats = {s: F.SymbolFeatures(df) for s, df in self.bars.items()} if precompute else {}
+        self._loc = {s: {t: i for i, t in enumerate(df.index)} for s, df in self.bars.items()}
+        self._ohlc = {s: df[["open", "high", "low", "close", "volume"]].to_numpy(dtype=float) for s, df in self.bars.items()}
+        self._ns = {s: df.index.asi8 for s, df in self.bars.items()}
+        self._regime_at: dict = {}
         self._bar = 0
         self.positions: dict[str, BTPosition] = {}
         self.pending: list = []
@@ -124,13 +133,25 @@ class BacktestEngine:
         when it sizes entries at the open; a symbol without a bar at ts keeps its last close)."""
         val = self.cash
         for sym, p in self.positions.items():
-            df = self.bars[sym]
-            if field == "open" and ts in df.index:
-                px = float(df.at[ts, "open"])
-            else:
-                px = df["close"].asof(ts) if ts >= df.index[0] else p.entry
+            i = self._loc[sym].get(ts)
+            a = self._ohlc[sym]
+            if i is not None:
+                px = a[i, 0] if field == "open" else a[i, 3]
+            else:                                   # last close before ts (the symbol has no bar at ts)
+                j = int(np.searchsorted(self._ns[sym], ts.value, side="right")) - 1
+                px = a[j, 3] if j >= 0 else p.entry
             val += p.qty * (px if not np.isnan(px) else p.entry)
         return val
+
+    def _bar_at(self, sym: str, i: int) -> dict:
+        o, h, lo, c, v = self._ohlc[sym][i]
+        return {"open": o, "high": h, "low": lo, "close": c, "volume": v}
+
+    def _window(self, sym: str, i: int) -> pd.DataFrame:
+        """The bars a strategy sees on bar i: at most `window` bars ending at i, bound to the symbol's cache."""
+        start = max(0, i + 1 - self.window)
+        w = self.bars[sym].iloc[start: i + 1]
+        return F.bind(w, self._feats[sym], start, i + 1) if self.precompute else w
 
     def _partial(self, sym: str, px: float, qty: int):
         p = self.positions[sym]
@@ -184,6 +205,10 @@ class BacktestEngine:
         timeline = self._timeline()
         warm = self.strategy.warmup_bars
         daily = self.strategy.timeframe == "daily"
+        if self.regime is not None and len(self.regime):
+            reg = self.regime.sort_index()
+            vals = reg.reindex(timeline, method="ffill")
+            self._regime_at = {t: (bool(v) if not pd.isna(v) else True) for t, v in zip(timeline, vals)}
         prev_day = None
         for i, ts in enumerate(timeline):
             self._bar = i
@@ -196,16 +221,16 @@ class BacktestEngine:
             #    exits execute first (freeing cash), then queued entries
             equity_open = self._equity(ts, "open") if self.pending else 0.0
             for sym in [s for s, q in self.positions.items() if q.pending_exit]:
-                df = self.bars[sym]
-                if ts in df.index:
+                i_s = self._loc[sym].get(ts)
+                if i_s is not None:
                     p = self.positions[sym]
                     p.bars_held += 1
-                    self._close(sym, float(df.at[ts, "open"]), ts, p.pending_exit)
+                    self._close(sym, float(self._ohlc[sym][i_s, 0]), ts, p.pending_exit)
             for sig in self.pending:
-                df = self.bars.get(sig.symbol)
-                if df is None or ts not in df.index or sig.symbol in self.positions:
+                i_s = self._loc.get(sig.symbol, {}).get(ts)
+                if i_s is None or sig.symbol in self.positions:
                     continue
-                bar = df.loc[ts]
+                bar = self._bar_at(sig.symbol, i_s)
                 if sig.entry_type == "market":
                     self._open(sig, float(bar["open"]), ts, equity_open, ref=float(bar["open"]))
                 elif sig.entry_type == "stop" and float(bar["high"]) >= sig.entry_price:
@@ -216,9 +241,10 @@ class BacktestEngine:
             for sym in list(self.positions):
                 p = self.positions[sym]
                 df = self.bars[sym]
-                if ts not in df.index:
+                loc = self._loc[sym].get(ts)
+                if loc is None:
                     continue
-                bar = df.loc[ts]
+                bar = self._bar_at(sym, loc)
                 entered = p.opened == ts
                 if not entered:
                     p.bars_held += 1
@@ -229,8 +255,7 @@ class BacktestEngine:
                     continue
                 # like the live agent, the position is managed on every completed bar including the entry bar
                 p.highest = max(p.highest, float(bar["high"]))
-                loc = df.index.get_loc(ts)
-                hist = df.iloc[max(0, loc + 1 - self.window): loc + 1]
+                hist = self._window(sym, loc)
                 acted = False
                 for act in fast_exits.evaluate(p.plan, p.entry, p.stop, p.qty, p.initial_risk, p.bars_held, p.highest,
                                                bar, hist, p.partial_done):
@@ -248,8 +273,10 @@ class BacktestEngine:
                         acted = True
                         break
                 if acted:
+                    F.unbind_all()
                     continue
                 if p.exit_at_close and self._is_session_end(sym, df, ts):
+                    F.unbind_all()
                     self._close(sym, float(bar["close"]), ts, "moc")
                     continue
                 pos_view = PositionView(symbol=sym, strategy=self.strategy.key, qty=p.qty, avg_price=p.entry,
@@ -257,6 +284,7 @@ class BacktestEngine:
                                         highest=p.highest, meta=p.meta)
                 ctx = self._ctx(ts)
                 instr = self.strategy.manage(pos_view, hist, ctx)
+                F.unbind_all()
                 if instr:
                     if instr.new_stop is not None and instr.new_stop > p.stop:
                         p.stop = float(instr.new_stop)
@@ -268,18 +296,18 @@ class BacktestEngine:
                 ctx = self._ctx(ts)
                 if len(self.positions) < self.profile.max_positions:
                     view = {}
-                    for sym, df in self.bars.items():
-                        if ts not in df.index or sym in self.positions:
+                    for sym in self.bars:
+                        loc = self._loc[sym].get(ts)
+                        if loc is None or sym in self.positions or loc + 1 < warm:
                             continue
-                        loc = df.index.get_loc(ts)
-                        if loc + 1 < warm:
-                            continue
-                        view[sym] = df.iloc[max(0, loc + 1 - self.window): loc + 1]
+                        view[sym] = self._window(sym, loc)
                     if view:
                         try:
                             sigs = self.strategy.signals(view, ctx)
                         except Exception as e:
                             raise RuntimeError(f"{self.strategy.key}.signals failed at {ts}: {e}") from e
+                        finally:
+                            F.unbind_all()
                         sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
                         if self.protections is not None:
                             sigs = [s for s in sigs if self.protections.allowed(s.symbol, i)]
@@ -333,7 +361,9 @@ class BacktestEngine:
 
     def _ctx(self, ts) -> Context:
         regime_on = True
-        if self.regime is not None and len(self.regime):
+        if ts in self._regime_at:
+            regime_on = self._regime_at[ts]
+        elif self.regime is not None and len(self.regime):
             v = self.regime.asof(ts)
             regime_on = bool(v) if not pd.isna(v) else True
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),

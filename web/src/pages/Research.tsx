@@ -353,12 +353,12 @@ export default function Research() {
             {running ? (
               <p className="run-status" role="status">
                 <CircleNotch size={14} className="spin" />
-                <span>Started at {clockTime(running)}, running for {duration(elapsed)} so far. Daily bots take about a minute each; running every bot together can take 15 minutes or more.</span>
+                <span>Started at {clockTime(running)}, running for {duration(elapsed)} so far. Daily bots take a few seconds to half a minute each; running every bot together takes a minute or two.</span>
               </p>
             ) : (
               <p className="run-note">
-                A single daily bot takes about a minute to backtest. Running all bots replays every one of them in turn and can take 15 minutes or
-                longer, since each replays years of history bar by bar with slippage and commission. The request stays open until the run finishes.
+                Most daily bots backtest in a few seconds, since indicators are computed once per stock; the anomaly scanner takes about half a
+                minute and running all bots a minute or two, plus the time to download missing prices. The request stays open until the run finishes.
               </p>
             )}
           </Card>

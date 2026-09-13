@@ -90,7 +90,7 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
 
   const run = async () => {
     setRunning(true);
-    toast("Backtest started. Daily bots take about a minute.");
+    toast("Backtest started. Daily bots take a few seconds.");
     try {
       await api.post("/backtests/run", { strategy: bot.key, years: 5 });
       toast("Backtest finished");

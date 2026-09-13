@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data.indicators import adx, atr, rsi, sma
+from . import features as F
 from ..risk.stops import initial_stop
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, last_ts
 from .registry import register
@@ -42,23 +42,22 @@ class RSI2Reversion(Strategy):
         for sym, df in bars.items():
             if df is None or sym in ctx.held or len(df) <= p["sma_trend"]:
                 continue
-            close = df["close"].astype(float)
-            px = float(close.iloc[-1])
-            s200 = sma(close, p["sma_trend"]).iloc[-1]
+            px = float(df["close"].iloc[-1])
+            s200 = F.last(df, "sma", "close", p["sma_trend"])
             if not np.isfinite(s200) or px <= s200:
                 continue
-            r = rsi(close, p["rsi_len"]).iloc[-1]
+            r = F.last(df, "rsi", p["rsi_len"])
             if not np.isfinite(r) or r >= p["entry_rsi"]:
                 continue
-            ax = adx(df, p["adx_len"]).iloc[-1]
+            ax = F.last(df, "adx", p["adx_len"])
             if not np.isfinite(ax) or ax >= p["adx_max"]:
                 continue
-            adv = self._adv(df)
+            adv = F.last(df, "adv", 20)
             if not np.isfinite(adv) or adv < p["min_adv"]:
                 continue
             if ctx.earnings_within(sym, int(p["earnings_days"])):
                 continue
-            a = atr(df, p["atr_len"]).iloc[-1]
+            a = F.last(df, "atr", p["atr_len"])
             if not np.isfinite(a) or a <= 0:
                 continue
             stop = initial_stop(px, float(a), k=p["disaster_atr"], max_pct=0.15)
@@ -74,12 +73,11 @@ class RSI2Reversion(Strategy):
         p = self.params
         if df is None or len(df) < p["sma_exit"]:
             return None
-        close = df["close"].astype(float)
-        px = float(close.iloc[-1])
-        s5 = sma(close, p["sma_exit"]).iloc[-1]
+        px = float(df["close"].iloc[-1])
+        s5 = F.last(df, "sma", "close", p["sma_exit"])
         if np.isfinite(s5) and px > s5:
             return ExitInstruction("mean_reverted", exit=True)
-        r = rsi(close, p["rsi_len"]).iloc[-1]
+        r = F.last(df, "rsi", p["rsi_len"])
         if np.isfinite(r) and r > p["exit_rsi"]:
             return ExitInstruction("mean_reverted", exit=True)
         return None

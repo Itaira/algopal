@@ -87,6 +87,27 @@ SQLite (`data/auto_invest.db`, WAL). Tables: bars, universe, watchlist, news, si
 equity_snapshots, agent_runs, agent_logs, settings, forecasts, backtests. Runtime settings (risk profile,
 allocations, enabled agents, manual halt, SimBroker cash) live in `settings` and survive restarts.
 
+## Backtest engine speed
+
+Strategies read indicators through `strategies/features.py` (`F.last(df, "atr", 14)`). Live that computes on the
+agent's window as before; in a backtest the engine binds each 504-bar window it hands out to the symbol's
+`SymbolFeatures`, which computes every indicator once over the whole history and answers by position. The engine
+also looks bars up by position (numpy arrays, dicts) instead of pandas `loc`/`asof`. `BacktestEngine(...,
+precompute=False)` keeps the old recompute-every-window path as the reference: `tests/test_features.py` requires
+identical trades and equity for every daily bot. On the fixed 80-stock sample (5 years, anomaly scanner 6), one
+process, 2026-09-13: identical trades and equity for all 8 daily bots, 920 s → 37 s in total.
+
+| Bot | Before | After |
+|---|---|---|
+| candle_confluence | 530 s | 4.4 s |
+| anomaly_scanner (anomaly detection scoring dominates) | 115 s | 19.6 s |
+| ttm_squeeze | 109 s | 2.3 s |
+| rsi2_reversion | 90 s | 2.9 s |
+| donchian_breakout | 62 s | 1.8 s |
+| xs_momentum | 8.1 s | 1.7 s |
+| earnings_gap | 4.8 s | 4.0 s |
+| regime_etf | 1.8 s | 0.1 s |
+
 ## Error handling
 
 - Data failures: cached bars are used; strategies skip symbols without enough history.
