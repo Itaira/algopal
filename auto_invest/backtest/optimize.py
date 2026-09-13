@@ -191,10 +191,10 @@ class OptimizerJobs:
         spec = MODES[mode]
         strat = orch.strategies[key]
         if symbols is None:
-            from ..data.universe import load_universe
+            from ..data.universe import load_universe, representative_sample
 
             uni = [u["symbol"] for u in load_universe(orch.settings.data_dir)]
-            symbols = strat.universe(uni)[: spec["symbols"]]
+            symbols = representative_sample(strat.universe(uni), spec["symbols"])
         cands = candidates(key, dict(strat.params), cap or spec["cap"])
         job_id = uuid.uuid4().hex[:10]
         notes = ["Each candidate is backtested once over the whole period; the first 70% of the dates is "

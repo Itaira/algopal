@@ -1,4 +1,5 @@
 import pandas as pd
+from datetime import timedelta
 
 from auto_invest.data.base import normalize_bars
 from auto_invest.data.fake_provider import FakeProvider
@@ -85,3 +86,23 @@ def test_yfinance_provider_incremental_refresh(monkeypatch):
     assert len(starts) == 2 and starts[1] > starts[0] and starts[1].tzinfo is None
     prov.get_daily(["AAPL", "MSFT"], years=1)  # a new symbol in the batch forces full history again
     assert starts[2] < starts[1]
+
+
+def test_yfinance_provider_backfills_short_history(monkeypatch):
+    """A symbol cached with 1 year must be backfilled when 3 years are requested (once per process, so a
+    recently listed stock with little history does not trigger a full download on every call)."""
+    repo = Repo.from_path(":memory:")
+    prov = YFinanceProvider(repo, daily_ttl_hours=0)
+    fake = FakeProvider(seed=5)
+    starts = []
+
+    def fake_download(symbols, interval, start=None, period=None):
+        starts.append(start)
+        return {s: fake.get_daily([s], years=1)[s] for s in symbols}
+
+    monkeypatch.setattr(prov, "_download", fake_download)
+    prov.get_daily(["AAPL"], years=1)
+    prov.get_daily(["AAPL"], years=3)         # cache holds 1 year only -> download from 3 years back
+    assert starts[1] < starts[0] - timedelta(days=365)
+    prov.get_daily(["AAPL"], years=3)         # still short (the source has no more) -> incremental, no retry
+    assert starts[2] > starts[0]

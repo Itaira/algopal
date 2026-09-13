@@ -62,7 +62,7 @@ class BacktestEngine:
     def __init__(self, strategy: Strategy, bars: dict[str, pd.DataFrame], profile: RiskProfile | None = None,
                  starting_cash: float = 100_000.0, slippage: float = 0.0005, commission: float = 0.005,
                  min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
-                 sentiment=None, max_new_per_bar: int = 5):
+                 sentiment=None, max_new_per_bar: int = 5, entry_filter=None):
         self.strategy = strategy
         self.bars = {s: df for s, df in bars.items() if df is not None and len(df) > strategy.warmup_bars}
         self.profile = profile or RiskProfile.from_name("moderate")
@@ -75,6 +75,7 @@ class BacktestEngine:
         self.window = window or max(strategy.warmup_bars + 60, 320)
         self.sentiment = sentiment or (lambda s: 0.0)
         self.max_new = max_new_per_bar
+        self.entry_filter = entry_filter  # optional (signal, bars) -> bool veto, e.g. the anomaly veto
         self.positions: dict[str, BTPosition] = {}
         self.pending: list = []
         self.trades: list[dict] = []
@@ -229,6 +230,8 @@ class BacktestEngine:
                         except Exception as e:
                             raise RuntimeError(f"{self.strategy.key}.signals failed at {ts}: {e}") from e
                         sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
+                        if self.entry_filter is not None:
+                            sigs = [s for s in sigs if s.symbol in view and self.entry_filter(s, view[s.symbol])]
                         sigs.sort(key=lambda s: -s.strength)
                         room = self.profile.max_positions - len(self.positions)
                         self.pending = sigs[: min(room, ctx.max_new)]

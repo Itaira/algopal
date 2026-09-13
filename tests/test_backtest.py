@@ -80,3 +80,27 @@ def test_metrics_walk_forward_monte_carlo():
     assert len(folds) == 2 and folds[0][1].start == folds[0][0].stop
     mc = monte_carlo.trade_bootstrap([0.01, -0.005, 0.02, -0.01, 0.015, -0.02, 0.03], n=500, seed=1)
     assert mc["p5_dd"] <= mc["p50_dd"] <= mc["p95_dd"] <= 0
+
+
+def test_representative_sample_spreads_across_the_list():
+    from auto_invest.data.universe import representative_sample
+
+    syms = [f"{chr(65 + i // 20)}{i:03d}" for i in range(500)]  # 25 letters x 20
+    s = representative_sample(syms, 80)
+    assert len(s) == 80 and s == representative_sample(syms, 80)
+    assert len({x[0] for x in s}) >= 20
+    assert representative_sample(syms[:10], 80) == sorted(syms[:10])
+
+
+def test_entry_filter_vetoes_signals():
+    closes = [100, 101, 102, 103, 104, 106, 108, 107, 99.4, 99, 99, 99]
+    opens = [100, 101, 102, 103, 104, 105, 107, 108, 106, 99, 99, 99]
+    profile = RiskProfile(name="t", risk_per_trade=0.01, max_position_pct=1.0)
+    seen = []
+
+    def veto(sig, df):
+        seen.append((sig.symbol, df.index[-1]))
+        return False
+
+    rep = BacktestEngine(CrossAbove(), {"AAA": bars(closes, opens)}, profile, entry_filter=veto).run()
+    assert len(rep.trades) == 0 and len(seen) == 1       # the filter sees the signal day's bars and blocks it

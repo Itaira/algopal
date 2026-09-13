@@ -88,6 +88,12 @@ class Repo:
                  .order_by(m.Bar.ts.desc()).limit(1))
             return s.execute(q).scalar_one_or_none()
 
+    def first_bar_ts(self, symbol: str, interval: str) -> datetime | None:
+        with self.Session() as s:
+            q = (select(m.Bar.ts).where(m.Bar.symbol == symbol, m.Bar.interval == interval)
+                 .order_by(m.Bar.ts.asc()).limit(1))
+            return s.execute(q).scalar_one_or_none()
+
     def symbols_with_bars(self, interval: str) -> list[str]:
         with self.Session() as s:
             q = select(m.Bar.symbol).where(m.Bar.interval == interval).distinct()
