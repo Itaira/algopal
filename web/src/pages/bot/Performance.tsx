@@ -76,6 +76,10 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
               <MetricTile label="Win rate" info="winRate" value={pct(m.win_rate, 0)} sub={`avg win ${money(m.avg_win)}, loss ${money(m.avg_loss)}`} />
               <MetricTile label="Profit factor" info="profitFactor" value={num(m.profit_factor)} sub={`${moneySigned(m.expectancy)} per trade`} />
               <MetricTile label="Average R" info="avgR" value={num(m.avg_r)} sub="result in units of risk" />
+              {m.interest_earned !== undefined && (
+                <MetricTile label="Cash interest" info="cashInterest" value={moneySigned(m.interest_earned)} tone={tone(m.interest_earned)}
+                  sub={`${pct(m.cash_yield_avg ?? 0, 1)} a year on idle cash; trading alone ${pctSigned(m.total_return_ex_interest ?? m.total_return)}`} />
+              )}
             </div>
             {points.length > 1 && (
               <div className="perf-chart">

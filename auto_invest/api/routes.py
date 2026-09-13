@@ -45,8 +45,10 @@ def get_status(request: Request):
 
 @router.get("/account")
 async def get_account(request: Request):
-    a = await _orch(request).broker.get_account()
-    return dict(cash=a.cash, equity=a.equity, buying_power=a.buying_power, mode=a.mode)
+    broker = _orch(request).broker
+    a = await broker.get_account()
+    return dict(cash=a.cash, equity=a.equity, buying_power=a.buying_power, mode=a.mode,
+                cash_interest=getattr(broker, "interest_earned", 0.0), cash_yield=getattr(broker, "cash_yield", 0.0))
 
 
 @router.get("/positions")

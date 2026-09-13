@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     commission_per_share: float = 0.005                    # IBKR Pro; set 0 for IBKR Lite (US residents)
     min_commission: float = 1.0
     slippage_pct: float = 0.0005
+    # Interest on idle cash: annual rate paid by the SimBroker (credited daily) and used by backtests when the
+    # T-bill history is off or unavailable. 0.04 ~ the 13-week T-bill in Sept 2026 (3.9%).
+    cash_yield: float = 0.04
+    cash_yield_history: bool = True        # backtests use the 13-week T-bill history (^IRX) day by day
 
     # Infra
     data_dir: Path = Path("data")

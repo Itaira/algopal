@@ -207,13 +207,17 @@ export interface BacktestMetrics {
   avg_loss: number;
   avg_hold_bars: number;
   avg_r: number;
+  interest_earned?: number;
+  interest_return?: number;
+  total_return_ex_interest?: number;
+  cash_yield_avg?: number;
 }
 
 export interface Backtest {
   strategy: string;
   metrics: BacktestMetrics;
   params: Record<string, unknown>;
-  config: { starting_cash: number; slippage: number; commission: number; profile: string; symbols: string[]; timeframe: string };
+  config: { starting_cash: number; slippage: number; commission: number; profile: string; symbols: string[]; timeframe: string; cash_yield?: string };
   equity?: [string, number][];
   trades?: Record<string, unknown>[];
   monte_carlo?: { p5_dd: number; p50_dd: number; p95_dd: number; worst_dd: number; p5_final: number; p50_final: number; p95_final: number; n_trades: number; n_paths: number };

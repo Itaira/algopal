@@ -141,13 +141,18 @@ def _run_candidate(key: str, params: dict) -> tuple[pd.Series, pd.DataFrame]:
 
     strat = get_strategy(key, **params)
     rep = BacktestEngine(strat, _W["bars"], _W["profile"], regime=_W["regime"], slippage=_W["slippage"],
-                         commission=_W["commission"], min_commission=_W["min_commission"]).run()
+                         commission=_W["commission"], min_commission=_W["min_commission"],
+                         cash_yield=_W.get("cash_yield", 0.0)).run()
     return rep.equity, rep.trades
 
 
 # ---------------- data preparation ----------------
-def prepare(key: str, provider, symbols: list[str], years: int = 5) -> dict:
-    """Load bars once. Returns bars for trading, the regime series (daily only), interval and split date."""
+def prepare(key: str, provider, symbols: list[str], years: int = 5, cash_yield: float = 0.0,
+            cash_history: bool = False) -> dict:
+    """Load bars once. Returns bars for trading, the regime series (daily only), the idle-cash rate schedule,
+    interval and split date."""
+    from ..data.fake_provider import FakeProvider
+    from . import cash
     from .__main__ import regime_series
 
     strat = get_strategy(key)
@@ -165,7 +170,9 @@ def prepare(key: str, provider, symbols: list[str], years: int = 5) -> dict:
     idx = pd.DatetimeIndex(sorted(set().union(*[df.index for df in trade.values()])))
     start = idx[min(strat.warmup_bars, len(idx) - 1)]
     split = start + (idx[-1] - start) * IS_FRACTION
-    return dict(bars=trade, regime=regime, interval=interval, split=split, start=start, end=idx[-1])
+    rates = cash.cash_yield_for(provider, years, cash_yield,
+                                history=cash_history and not isinstance(provider, FakeProvider))
+    return dict(bars=trade, regime=regime, interval=interval, split=split, start=start, end=idx[-1], cash_yield=rates)
 
 
 class OptimizerJobs:
@@ -234,13 +241,14 @@ class OptimizerJobs:
         loop = asyncio.get_running_loop()
         t0 = time.monotonic()
         try:
-            data = await loop.run_in_executor(None, prepare, key, orch.provider, symbols)
+            data = await loop.run_in_executor(None, prepare, key, orch.provider, symbols, 5,
+                                              orch.settings.cash_yield, orch.settings.cash_yield_history)
             job.update(status="running", split_date=str(pd.Timestamp(data["split"]).date()),
                        period=[str(pd.Timestamp(data["start"]).date()), str(pd.Timestamp(data["end"]).date())])
             base = dict(orch.strategies[key].params)
             cfg = dict(bars=data["bars"], regime=data["regime"], profile=orch.profile,
                        slippage=orch.settings.slippage_pct, commission=orch.settings.commission_per_share,
-                       min_commission=orch.settings.min_commission)
+                       min_commission=orch.settings.min_commission, cash_yield=data["cash_yield"])
             with ProcessPoolExecutor(max_workers=job["workers"], initializer=_init_worker, initargs=(cfg,)) as pool:
                 futs = {}
                 for i, row in enumerate(job["rows"]):

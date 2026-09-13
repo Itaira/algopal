@@ -7,6 +7,8 @@ import uuid
 from datetime import datetime
 
 from .. import clock
+from ..backtest.cash import growth
+from ..market_calendar import ET
 from ..store.repo import Repo
 from .base import Account, BrokerOrder, BrokerPosition, OrderRequest, validate_entry
 
@@ -19,8 +21,9 @@ class SimBroker:
     mode = "SIM"
 
     def __init__(self, repo: Repo, starting_cash: float = 100_000.0, slippage_pct: float = 0.0005,
-                 commission_per_share: float = 0.005, min_commission: float = 1.0):
+                 commission_per_share: float = 0.005, min_commission: float = 1.0, cash_yield: float = 0.0):
         self.repo = repo
+        self.cash_yield = float(cash_yield)       # annual rate paid on idle cash (T-bill rate), credited daily
         self.slippage = slippage_pct
         self.comm_ps = commission_per_share
         self.min_comm = min_commission
@@ -30,6 +33,7 @@ class SimBroker:
         self.cash = float(repo.get_setting("sim_cash", starting_cash))
         self.starting_cash = float(repo.get_setting("sim_starting_cash", starting_cash))
         repo.set_setting("sim_starting_cash", self.starting_cash)
+        self.interest_earned = float(repo.get_setting("sim_interest_earned", 0.0))
         # positions: symbol -> dict(qty, avg_price, stop, target, strategy, entry_order)
         self.positions: dict[str, dict] = {}
         for p in repo.open_positions():
@@ -85,6 +89,26 @@ class SimBroker:
         if px is None:
             raise ValueError(f"no price for {symbol}; call set_prices first")
         return px * (1 + self.slippage) if side == "buy" else px * (1 - self.slippage)
+
+    # ---------- interest ----------
+    def accrue_interest(self) -> float:
+        """Credit interest on idle cash for every calendar day since the last accrual (actual/365, compounded
+        daily, ET dates). The first call only starts the count. Returns the amount credited now."""
+        today = clock.now().astimezone(ET).date()
+        last = self.repo.get_setting("sim_interest_date")
+        if last == today.isoformat():
+            return 0.0
+        self.repo.set_setting("sim_interest_date", today.isoformat())
+        if last is None:
+            return 0.0
+        days = (today - datetime.fromisoformat(last).date()).days
+        amount = self.cash * growth(self.cash_yield, days) if self.cash > 0 else 0.0
+        if amount > 0:
+            self.cash += amount
+            self.interest_earned += amount
+            self.repo.set_setting("sim_interest_earned", self.interest_earned)
+            self._persist_cash()
+        return amount
 
     # ---------- account ----------
     def equity(self) -> float:

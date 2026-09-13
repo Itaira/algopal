@@ -9,12 +9,13 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from ..market_calendar import regular_session_mask, session_close_utc
+from ..market_calendar import ET, regular_session_mask, session_close_utc
 from ..risk import fast_exits
 from ..risk.profile import RiskProfile
 from ..risk.sizing import size_position
 from ..strategies.base import Context, PositionView, Strategy
 from . import metrics as m
+from .cash import describe as describe_yield, growth
 
 
 @dataclass
@@ -73,7 +74,8 @@ class BacktestEngine:
     def __init__(self, strategy: Strategy, bars: dict[str, pd.DataFrame], profile: RiskProfile | None = None,
                  starting_cash: float = 100_000.0, slippage: float = 0.0005, commission: float = 0.005,
                  min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
-                 sentiment=None, max_new_per_bar: int = 5, entry_filter=None, protections=None):
+                 sentiment=None, max_new_per_bar: int = 5, entry_filter=None, protections=None,
+                 cash_yield: float | pd.Series = 0.0):
         self.strategy = strategy
         bars = {s: df for s, df in bars.items() if df is not None and len(df)}
         if strategy.timeframe != "daily":
@@ -94,6 +96,10 @@ class BacktestEngine:
         self.max_new = max_new_per_bar
         self.entry_filter = entry_filter  # optional (signal, bars) -> bool veto, e.g. the anomaly veto
         self.protections = protections    # optional risk.protections.Protections (cooldown, stoploss guard...)
+        # annual interest on idle cash: a constant or a dated series (T-bill history), credited per calendar day
+        self.cash_yield = cash_yield
+        self.interest = 0.0
+        self._rates_used: list[float] = []
         self._bar = 0
         self.positions: dict[str, BTPosition] = {}
         self.pending: list = []
@@ -166,8 +172,14 @@ class BacktestEngine:
                              f"bars of history; fetch more history or use a larger bar interval")
         timeline = self._timeline()
         warm = self.strategy.warmup_bars
+        prev_day = None
         for i, ts in enumerate(timeline):
             self._bar = i
+            # 0) interest on the cash held overnight (per calendar day since the previous session)
+            day = ts.date() if self.strategy.timeframe == "daily" else ts.tz_convert(ET).date()
+            if prev_day is not None and day != prev_day:
+                self._accrue(prev_ts, (day - prev_day).days)
+            prev_day, prev_ts = day, ts
             # 1) execute pending entries at this bar's open
             for sig in self.pending:
                 df = self.bars.get(sig.symbol)
@@ -269,11 +281,34 @@ class BacktestEngine:
         equity = pd.Series(dict(self.equity_curve)).sort_index()
         trades = pd.DataFrame(self.trades)
         ppy = {"daily": 252, "5m": 252 * 78, "1m": 252 * 390}.get(self.strategy.timeframe, 252)
+        metrics = m.compute(equity, trades, ppy)
+        metrics.update(interest_earned=float(self.interest), interest_return=float(self.interest / self.start_cash),
+                       total_return_ex_interest=float((equity.iloc[-1] - self.interest) / self.start_cash - 1)
+                       if len(equity) else 0.0,
+                       cash_yield_avg=float(np.mean(self._rates_used)) if self._rates_used else 0.0)
         return BacktestReport(strategy=self.strategy.key, equity=equity, trades=trades,
-                              metrics=m.compute(equity, trades, ppy), params=self.strategy.params,
+                              metrics=metrics, params=self.strategy.params,
                               config=dict(starting_cash=self.start_cash, slippage=self.slip, commission=self.comm,
                                           profile=self.profile.name, symbols=sorted(self.bars),
-                                          timeframe=self.strategy.timeframe))
+                                          timeframe=self.strategy.timeframe,
+                                          cash_yield=describe_yield(self.cash_yield)))
+
+    def _rate(self, ts) -> float:
+        r = self.cash_yield
+        if isinstance(r, pd.Series):
+            if r.empty:
+                return 0.0
+            v = r.asof(ts) if ts >= r.index[0] else r.iloc[0]
+            return float(v) if v == v else 0.0
+        return float(r or 0.0)
+
+    def _accrue(self, ts, days: int) -> None:
+        rate = self._rate(ts)
+        self._rates_used.append(rate)
+        if self.cash > 0 and rate > 0:
+            amount = self.cash * growth(rate, days)
+            self.cash += amount
+            self.interest += amount
 
     def _ctx(self, ts) -> Context:
         regime_on = True

@@ -20,6 +20,7 @@ export const GLOSSARY: Record<string, string> = {
   maxDrawdown: "The largest peak-to-trough drop of the equity curve during the test.",
   cagr: "Compound annual growth rate: the steady yearly return that would produce the same result.",
   totalReturn: "Gain over the whole period, as a share of starting capital.",
+  cashInterest: "Interest earned on money not invested, at the 13-week T-bill rate of each day (about 0% in 2021, 5% in 2023). The bots keep most of the account in cash, so this is part of their return; the rest comes from trading.",
   trades: "Number of completed trades.",
   avgR: "Average result per trade in units of initial risk (R). +1R means the trade made as much as it risked.",
   realized: "Profit or loss locked in by closed trades.",

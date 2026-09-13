@@ -17,7 +17,7 @@ from ..data.universe import load_universe, representative_sample
 from ..risk.profile import RiskProfile
 from ..store.repo import Repo
 from ..strategies.registry import all_strategies, get_strategy
-from . import monte_carlo, walk_forward
+from . import cash, monte_carlo, walk_forward
 from .engine import BacktestEngine, default_window
 
 log = logging.getLogger("backtest")
@@ -63,12 +63,14 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     spy = bars.get("SPY")
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
+    rates = cash.cash_yield_for(provider, years if strat.timeframe == "daily" else 1, settings.cash_yield,
+                                history=settings.cash_yield_history and not isinstance(provider, FakeProvider))
     veto = AnomalyVeto(anomaly_veto) if anomaly_veto is not None and strat.timeframe == "daily" else None
     pcfg = ProtectionConfig.from_spec(protections)
     prot = Protections(pcfg) if pcfg.active else None
     rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
                          commission=settings.commission_per_share, min_commission=settings.min_commission,
-                         entry_filter=veto, protections=prot).run()
+                         entry_filter=veto, protections=prot, cash_yield=rates).run()
     payload = rep.to_dict()
     if veto is not None:
         payload["anomaly_veto"] = veto.summary()
@@ -82,7 +84,9 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
                  oos_return=float(rep.equity.iloc[te.stop - 1] / rep.equity.iloc[te.start] - 1))
             for _, te in folds if te.stop - 1 < len(rep.equity)]
     payload["note"] = (f"Universe is today's constituents (survivorship bias). Costs: {settings.slippage_pct:.2%} slippage "
-                       f"+ ${settings.commission_per_share}/share (min ${settings.min_commission}). Descriptive, not a forecast.")
+                       f"+ ${settings.commission_per_share}/share (min ${settings.min_commission}). Idle cash earns "
+                       f"interest ({cash.describe(rates)}; {rep.metrics['interest_earned']:,.0f} in total). "
+                       f"Descriptive, not a forecast.")
     if strat.timeframe != "daily":
         trades = rep.trades
         if len(trades):
