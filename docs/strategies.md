@@ -15,6 +15,7 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | earnings_gap | Earnings Gap-and-Go | daily | moderate | 10% | §7 |
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 5% | §6 |
 | candle_confluence | Candlestick Confluence | daily | weak | 5% | §4 |
+| anomaly_scanner | Anomaly Scanner (anomaly detection), research only | daily | weak | 0% | [anomaly-scanner.md](anomaly-scanner.md) |
 
 News sentiment (Claude or rule scorer) is a filter on all of them: a symbol with two or more negative
 headlines in three days, or sentiment ≤ −0.5, is vetoed for new longs (when the profile's veto is on),
@@ -48,6 +49,11 @@ after two negative histogram bars.
 20-day average, low within 1×ATR of the 20-day low. Buy-stop above the pattern high, stop below the
 pattern low, target 2R, breakeven after +1R, RSI(2) > 70 exit, 10-bar time stop. Inside-bar breakout
 variant above EMA(200) with chandelier trail. Patterns never trade without the context filters.
+
+**anomaly_scanner** — anomaly detection anomaly score of each stock's last 5 daily candles against its own prior year.
+Breakout mode: anomaly ≥ 0.6 on a strong up day with ≥ 1.5× volume above the 50-day average; dip mode: anomaly ≥ 0.6
+on a sharp down day above the 200-day average. Tested against control groups and SPY; it predicts the size of the
+next move, not its direction, so it holds 0% ([anomaly-scanner.md](anomaly-scanner.md)).
 
 **orb_stocks_in_play** — at 9:35 ET rank the watchlist by opening-range relative volume (vs the prior 14
 sessions), keep the top 20 with RVOL ≥ 1, price ≥ $5, daily ATR ≥ 1% of price, opening candle green and

@@ -14,10 +14,12 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 
 ## Phase 0 — Make the numbers trustworthy (do first)
 
-- [ ] **Representative backtest universe.** Backtests take the first 80 names of the S&P 500 list, which is
-  sorted by company name: 71 of 80 start with A or B; the optimizer's quick mode (30) is almost only "A".
-  Fix: a liquidity-ranked or seeded-random sample across the whole index (and the full index once the engine
-  is faster). Re-run every backtest and optimization afterwards.
+- [x] **Representative backtest universe.** Backtests took the first 80 names of the S&P 500 list, which is
+  sorted by company name: 71 of 80 started with A or B. Now a seeded random sample across the whole index
+  (`representative_sample`), used by backtests and the optimizer. Daily bots re-run on 2026-09-13; optimizations
+  still to re-run (Phase 4).
+- [x] **Full history in backtests.** The bar cache only extended forward, so stocks first cached with 1 year stayed at
+  1 year inside 5-year backtests. The provider now backfills short histories (2026-09-13).
 - [ ] **Cash earns interest.** SimBroker and the backtester pay 0% on idle cash; the bots sit mostly in cash,
   and T-bills pay ~4–5%. Add a cash yield (setting, default the T-bill rate) or park idle cash in a T-bill ETF.
   This alone changes the comparison with SPY materially.
@@ -47,8 +49,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 
 ## Phase 2 — Data and execution realism
 
-- [ ] **Real intraday data.** yfinance polling is delayed and only 60 days of 5-minute history exist. Use
-  Interactive Brokers (paper account: real-time bars + years of 1-minute history) or Alpaca's free minute data.
+- [ ] **Real intraday data.** yfinance polling is delayed and only 60 days of 5-minute history exist. The Massive
+  free plan (key in `.env`) has 2 years of minute bars: backfill them so intraday backtests cover ~500 sessions instead
+  of 7–26. Live real-time: IBKR paper account, Alpaca's free IEX feed, or Massive's $199 plan. See
+  [data-sources.md](data-sources.md).
 - [ ] **Slippage model.** Replace the flat 0.05% with spread × liquidity × volatility; measure real slippage on
   paper fills and calibrate.
 - [ ] **Better order types.** Market-on-open or limit orders for swing entries instead of plain market orders.
@@ -61,6 +65,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost.
 - [ ] **Something useful to hold in risk-off.** Bonds or T-bills instead of idle cash when the regime flag is off.
 - [ ] **Quality or low-volatility tilt** inside the momentum book to cut its crash risk.
+- [ ] **Insider cluster buying (SEC Form 4).** Several insiders buying in the open market within weeks has the best
+  evidence of the "follow the smart money" ideas. Load the SEC insider data sets (free, 2006 onward), event-study the
+  return after the filing date, and build a bot only if it beats SPY in both halves. 13F fund holdings are slower
+  (45-day lag) and weaker; congress trades have no reliable edge. See [data-sources.md](data-sources.md).
 - [ ] **Retire what fails.** Any bot that fails Phase 4 on the fixed universe goes to 0%.
 
 ## Phase 4 — Robust validation and tuning
@@ -86,6 +94,12 @@ Watch the bots, the data and the market for behaviour that does not look normal.
 - [x] **Bot behavior watchdog.** anomaly detection port in `auto_invest/anomaly/`: each bot's normal days (intraday) or weeks
   (swing) learned from its backtest, the current period scored every 15 minutes, alert at 0.75, automatic pause at 0.9,
   shown on the Overview and each bot's Log section. Zero false alarms on held-out history for all 14 bots.
+- [x] **Anomaly scanner (stock prices).** Tested whether unusual candle patterns predict rises: event study on 160
+  stocks, walk-forward pre-rally pattern matching, and four backtests against control groups. Result: anomaly predicts
+  bigger moves, not direction; nothing beat SPY. Bot kept at 0% for reproducibility. See
+  [anomaly-scanner.md](anomaly-scanner.md).
+- [x] **Anomaly veto for other bots.** Skipping entries in abnormal stocks, backtested on all 7 daily bots: see
+  [anomaly-scanner.md](anomaly-scanner.md). Not enabled.
 - [ ] **Live-vs-backtest drift.** As paper trades accumulate, flag bots whose sessions keep landing in the watch band
   and feed the Phase 5 kill rule.
 - [ ] **Full-history baseline.** Stored backtests keep only the last 300 trades; keep all of them, and add clean live

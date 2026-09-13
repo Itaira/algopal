@@ -29,6 +29,8 @@ Interactive Brokers adapter built and gated behind two explicit flags; never ena
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
 | [profitability-roadmap.md](profitability-roadmap.md) | Checklist to make the bots profitable: trustworthy measurement, stop losses, realism, new edges, validation, paper proof |
 | [anomaly-watchdog.md](anomaly-watchdog.md) | Behavior watchdog: anomaly detection ported to the bots, mapping, adaptations, calibration |
+| [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
+| [data-sources.md](data-sources.md) | yfinance vs Massive (formerly Polygon) check, and following insiders / fund filings (SEC Form 4, 13F) |
 | [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
 | [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |

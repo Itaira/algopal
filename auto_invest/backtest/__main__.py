@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..anomaly.veto import AnomalyVeto
 from ..config import get_settings
 from ..data.fake_provider import FakeProvider
-from ..data.universe import load_universe
+from ..data.universe import load_universe, representative_sample
 from ..risk.profile import RiskProfile
 from ..store.repo import Repo
 from ..strategies.registry import all_strategies, get_strategy
@@ -47,12 +48,12 @@ def parse_params(text: str | None) -> dict:
 
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
             out_dir: Path, walk: bool = True, interval: str | None = None, params: dict | None = None,
-            tag: str = "") -> dict:
+            tag: str = "", anomaly_veto: float | None = None) -> dict:
     strat = get_strategy(key, **(params or {}))
     settings = get_settings()
     if symbols is None:
         uni = load_universe(get_settings().data_dir)
-        symbols = strat.universe([u["symbol"] for u in uni])[: 80]
+        symbols = representative_sample(strat.universe([u["symbol"] for u in uni]), 80)
     if strat.timeframe == "daily":
         bars = provider.get_daily(sorted(set(symbols) | {"SPY"}), years=years)
     else:
@@ -61,9 +62,13 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     spy = bars.get("SPY")
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
+    veto = AnomalyVeto(anomaly_veto) if anomaly_veto is not None and strat.timeframe == "daily" else None
     rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
-                         commission=settings.commission_per_share, min_commission=settings.min_commission).run()
+                         commission=settings.commission_per_share, min_commission=settings.min_commission,
+                         entry_filter=veto).run()
     payload = rep.to_dict()
+    if veto is not None:
+        payload["anomaly_veto"] = veto.summary()
     payload["monte_carlo"] = monte_carlo.trade_bootstrap(rep.trades["ret"].tolist() if len(rep.trades) else [])
     if walk and strat.timeframe == "daily" and len(rep.equity) > 252 * 4:
         folds = walk_forward.split(rep.equity.index)
@@ -102,6 +107,8 @@ def main(argv=None):
     r.add_argument("--interval", default=None, help="intraday bar size for 1m/5m strategies (1m: 7 days, 5m: 59 days)")
     r.add_argument("--params", default=None, help='strategy parameter overrides, e.g. "stop_mode=or_low,stop_atr_mult=1.0"')
     r.add_argument("--tag", default="", help="suffix for the report name when testing variants")
+    r.add_argument("--anomaly-veto", type=float, default=None,
+                   help="skip entries whose stock's anomaly risk is at least this value (daily bots), e.g. 0.6")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -119,7 +126,7 @@ def main(argv=None):
     for k in keys:
         try:
             run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval,
-                    params=parse_params(args.params), tag=args.tag)
+                    params=parse_params(args.params), tag=args.tag, anomaly_veto=args.anomaly_veto)
         except Exception as e:
             log.exception("backtest %s failed", k)
 
