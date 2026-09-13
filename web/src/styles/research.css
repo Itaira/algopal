@@ -77,3 +77,18 @@
 
 /* identity hue per bot */
 .lead-card { border-top: 2px solid var(--hue, var(--line)); }
+
+/* benchmark columns and the market card */
+.rdd-cell { display: inline-grid; justify-items: end; gap: 1px; }
+.rdd-cell b { font-weight: 500; color: var(--text-1); }
+.rdd-cell b.up { color: var(--up); }
+.mkt-rows { display: grid; }
+.mkt-row { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 12px; align-items: end; padding: 10px 0; border-top: 1px solid var(--line); }
+.mkt-row:first-child { border-top: 0; padding-top: 0; }
+.mkt-name { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--text-1); min-width: 0; }
+.mkt-name i { width: 8px; height: 8px; flex: none; }
+.mkt-fig { display: grid; gap: 2px; justify-items: end; }
+.mkt-fig .k { color: var(--text-3); font: 500 var(--fs-11)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.mkt-fig .v { font: 500 var(--fs-14)/1.2 var(--font-mono); color: var(--text-1); }
+.run-note b { color: var(--text-1); font-weight: 500; }
+@media (max-width: 640px) { .mkt-row { grid-template-columns: 1fr 1fr 1fr; } .mkt-name { grid-column: 1 / -1; } }

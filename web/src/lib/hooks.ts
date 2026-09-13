@@ -1,5 +1,5 @@
 import { useApi } from "./api";
-import type { AgentExplain, AgentStatus, StrategyDetail, StrategyStats } from "./types";
+import type { AgentExplain, AgentStatus, Benchmarks, StrategyDetail, StrategyStats } from "./types";
 import { AGENT_LABEL } from "./format";
 
 /** Strategy list with names, explanations-lite and weights. Changes rarely. */
@@ -21,5 +21,5 @@ export function isFast(a: Pick<AgentStatus, "timeframe">) {
 }
 
 /** Latest backtest per strategy without the heavy curves; `spark` is a 48-point equity sparkline. */
-export type BacktestSummary = { strategy: string; metrics: { total_return: number; sharpe: number; max_drawdown: number; n_trades: number; win_rate: number; profit_factor: number; cagr: number; avg_r: number; start: string; end: string }; config: { timeframe: string }; spark: number[]; ts: string };
+export type BacktestSummary = { strategy: string; metrics: { total_return: number; sharpe: number; max_drawdown: number; n_trades: number; win_rate: number; profit_factor: number; cagr: number; avg_r: number; start: string; end: string; interest_earned?: number; return_per_dd?: number | null }; config: { timeframe: string }; benchmarks?: Benchmarks; spark: number[]; ts: string };
 export const useBacktestSummary = () => useApi<BacktestSummary[]>("/backtests?summary=true", { staleTime: 120_000 });

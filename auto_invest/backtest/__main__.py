@@ -17,7 +17,7 @@ from ..data.universe import load_universe, representative_sample
 from ..risk.profile import RiskProfile
 from ..store.repo import Repo
 from ..strategies.registry import all_strategies, get_strategy
-from . import cash, monte_carlo, walk_forward
+from . import benchmark, cash, monte_carlo, walk_forward
 from .engine import BacktestEngine, default_window
 
 log = logging.getLogger("backtest")
@@ -72,6 +72,14 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
                          commission=settings.commission_per_share, min_commission=settings.min_commission,
                          entry_filter=veto, protections=prot, cash_yield=rates).run()
     payload = rep.to_dict()
+    try:
+        bar = None if strat.timeframe == "daily" else pd.Timedelta(minutes=int((interval or strat.timeframe).rstrip("m")))
+        bench, curves = benchmark.for_backtest(rep.equity, provider, years if bar is None else 1, bar)
+        payload["benchmarks"] = bench
+        payload["metrics"]["return_per_dd"] = bench["bot"]["return_per_dd"]
+        payload["benchmark_equity"] = {k: rep.points(v) for k, v in curves.items()}
+    except Exception as e:  # noqa: BLE001
+        log.warning("%s: benchmarks unavailable: %s", key, e)
     if veto is not None:
         payload["anomaly_veto"] = veto.summary()
     if prot is not None:

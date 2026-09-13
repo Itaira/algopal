@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -388,13 +389,24 @@ def get_intraday(request: Request):
                 tick_seconds=orch.settings.fast_tick_seconds, commission_per_share=orch.settings.commission_per_share)
 
 
+def _json_safe(v):
+    """Replace inf/NaN (e.g. a profit factor with no losing trades) with None: they are not valid JSON."""
+    if isinstance(v, float):
+        return v if math.isfinite(v) else None
+    if isinstance(v, dict):
+        return {k: _json_safe(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_json_safe(x) for x in v]
+    return v
+
+
 @router.get("/backtests")
 def get_backtests(request: Request, summary: bool = False):
     rows = _repo(request).get_backtests()
     if summary:
-        return [{k: v for k, v in r.items() if k not in ("equity", "trades")} | {"spark": _spark(r.get("equity") or [])}
-                for r in rows]
-    return rows
+        rows = [{k: v for k, v in r.items() if k not in ("equity", "trades", "benchmark_equity")}
+                | {"spark": _spark(r.get("equity") or [])} for r in rows]
+    return _json_safe(rows)
 
 
 def _spark(equity: list, points: int = 48) -> list[float]:
@@ -411,7 +423,7 @@ def get_backtest(name: str, request: Request):
     row = next((r for r in _repo(request).get_backtests() if r["strategy"] == name), None)
     if row is None:
         raise HTTPException(404, f"no backtest for {name}")
-    return row
+    return _json_safe(row)
 
 
 @router.post("/backtests/run")
@@ -432,7 +444,7 @@ async def run_backtest(body: BacktestRequest, request: Request):
             results[k] = payload["metrics"]
         except Exception as e:  # noqa: BLE001
             results[k] = {"error": str(e)}
-    return results
+    return _json_safe(results)
 
 
 @router.get("/watchdog")

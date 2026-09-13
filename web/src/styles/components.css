@@ -307,6 +307,14 @@ dialog.dialog[open] { animation: pop var(--t-med) var(--ease); }
 }
 .chart-tip .t { color: var(--text-3); font-size: var(--fs-11); }
 .chart-tip .v { font: 600 var(--fs-16)/1.2 var(--font-mono); display: flex; align-items: center; gap: 8px; }
+.tip-series { display: flex; align-items: center; gap: 6px; font-size: var(--fs-11); color: var(--text-2); }
+.tip-series i, .chart-legend i { width: 8px; height: 8px; flex: none; display: inline-block; }
+.tip-series b { margin-left: auto; font: 500 var(--fs-12)/1.2 var(--font-mono); color: var(--text-1); }
+.chart-legend {
+  position: absolute; left: 10px; top: 8px; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px 14px; pointer-events: none;
+  font: 500 var(--fs-11)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2);
+}
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ================= identity hues (each bot / phase / step has --hue) ================= */
 .hero-shell[style*="--hue"] > .card { border-top-color: var(--hue); }

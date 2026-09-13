@@ -47,14 +47,16 @@ class BacktestReport:
     params: dict
     config: dict
 
+    def points(self, series: pd.Series, max_points: int = 1500) -> list[list]:
+        """[[time, value], ...] downsampled to at most max_points (the same points for any curve on this index)."""
+        if len(series) > max_points:
+            series = series.iloc[::math.ceil(len(series) / max_points)]
+        daily = self.config.get("timeframe") == "daily"
+        return [[str(t.date()) if daily else t.isoformat(), float(v)] for t, v in series.items()]
+
     def to_dict(self, max_points: int = 1500) -> dict:
-        eq = self.equity
-        if len(eq) > max_points:
-            step = math.ceil(len(eq) / max_points)
-            eq = eq.iloc[::step]
         return dict(strategy=self.strategy, metrics=self.metrics, params=self.params, config=self.config,
-                    equity=[[str(t.date()) if self.config.get("timeframe") == "daily" else t.isoformat(), float(v)]
-                            for t, v in eq.items()],
+                    equity=self.points(self.equity, max_points),
                     trades=self.trades.tail(300).assign(
                         opened=lambda d: d["opened"].astype(str), closed=lambda d: d["closed"].astype(str)
                     ).to_dict(orient="records") if len(self.trades) else [])

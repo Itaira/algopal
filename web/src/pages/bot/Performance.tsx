@@ -4,13 +4,66 @@ import { Play } from "@phosphor-icons/react";
 import "../../styles/bot.css";
 import { api, ApiError, useApi } from "../../lib/api";
 import { useStats } from "../../lib/hooks";
-import type { Backtest, StrategyDetail, Trade } from "../../lib/types";
+import type { Backtest, BenchmarkStats, StrategyDetail, Trade } from "../../lib/types";
 import { day, localDateTime, money, moneySigned, num, parseTs, pct, pctSigned, tone } from "../../lib/format";
 import { Button, Empty, ErrorBox, InfoTip, Skeleton } from "../../components/ui";
 import { Card, DeltaPill, SymbolCell } from "../../components/visual";
 import { DataTable, type Column } from "../../components/DataTable";
-import { EquityChart } from "../../components/EquityChart";
+import { EquityChart, type CompareLine } from "../../components/EquityChart";
+import { CHART_COLORS } from "../../components/CandleChart";
 import { toast, toastError } from "../../components/toast";
+
+const toPoints = (rows: [string, number][] | undefined) =>
+  (rows ?? []).map(([t, v]) => ({ time: Math.floor((parseTs(t.length <= 10 ? `${t}T00:00:00Z` : t)?.getTime() ?? 0) / 1000), value: v }));
+
+const BENCH_COLORS: Record<string, string> = { spy: CHART_COLORS.series[1], sixty_forty: CHART_COLORS.series[2] };
+const BENCH_NAMES: Record<string, string> = { spy: "SPY buy and hold", sixty_forty: "60/40 SPY/AGG" };
+
+/** The bot next to SPY buy-and-hold and a 60/40 portfolio over exactly the same dates. */
+export function BenchmarkTable({ bt, color }: { bt: Backtest; color: string }) {
+  const b = bt.benchmarks;
+  if (!b?.spy) return null;
+  const rows: { key: string; name: string; color: string; s: BenchmarkStats }[] = [
+    { key: "bot", name: "This bot", color, s: b.bot },
+    { key: "spy", name: BENCH_NAMES.spy, color: BENCH_COLORS.spy, s: b.spy },
+    ...(b.sixty_forty ? [{ key: "sixty_forty", name: BENCH_NAMES.sixty_forty, color: BENCH_COLORS.sixty_forty, s: b.sixty_forty }] : []),
+  ];
+  const ex = b.spy.excess_return ?? 0;
+  const botR = b.bot.return_per_dd;
+  const spyR = b.spy.return_per_dd;
+  const better = botR !== null && spyR !== null ? botR > spyR : null;
+  return (
+    <div className="bench">
+      <div className="bench-head">
+        <h3>Against the market <InfoTip term="benchmark" label="against the market" /></h3>
+        <p>
+          {ex >= 0 ? <>Beat SPY by <b className="up">{pctSigned(ex)}</b></> : <>Trailed SPY by <b className="down">{pct(Math.abs(ex))}</b></>} over the same dates.{" "}
+          {better !== null && <>Return per unit of drop <b>{num(botR)}</b> against SPY's <b>{num(spyR)}</b>, {better ? "better" : "worse"} than holding the index.</>}
+        </p>
+      </div>
+      <div className="bench-scroll">
+        <table className="bench-table">
+          <thead>
+            <tr><th scope="col">Over the same dates</th><th scope="col">Total return</th><th scope="col">A year</th><th scope="col">Max drop</th><th scope="col">Return ÷ drop <InfoTip term="returnPerDrawdown" label="return per drop" /></th><th scope="col">Sharpe</th><th scope="col">Bot vs this</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className={r.key === "bot" ? "me" : ""}>
+                <th scope="row"><i style={{ background: r.color }} />{r.name}</th>
+                <td className={tone(r.s.total_return)}>{pctSigned(r.s.total_return)}</td>
+                <td className={tone(r.s.cagr)}>{pctSigned(r.s.cagr)}</td>
+                <td className="down">{pct(r.s.max_drawdown)}</td>
+                <td>{num(r.s.return_per_dd)}</td>
+                <td>{num(r.s.sharpe)}</td>
+                <td>{r.key === "bot" ? <span className="muted">–</span> : <DeltaPill pct={r.s.excess_return} title="Bot's total return minus this benchmark's" />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 /** Inset metric tile: small label, big light numeral, optional sub-line. Used by the hero and the performance section. */
 export function MetricTile({ label, value, sub, tone: t, info, text }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" | ""; info?: string; text?: ReactNode }) {
@@ -30,7 +83,9 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
   const { data: stats } = useStats();
   const st = stats?.[bot.key];
   const [running, setRunning] = useState(false);
-  const points = useMemo(() => (bt?.equity ?? []).map(([t, v]) => ({ time: Math.floor((parseTs(t.length <= 10 ? `${t}T00:00:00Z` : t)?.getTime() ?? 0) / 1000), value: v })), [bt]);
+  const points = useMemo(() => toPoints(bt?.equity), [bt]);
+  const compare: CompareLine[] = useMemo(() => Object.entries(bt?.benchmark_equity ?? {})
+    .map(([key, rows]) => ({ key, label: BENCH_NAMES[key] ?? key, color: BENCH_COLORS[key] ?? CHART_COLORS.series[3], points: toPoints(rows) })), [bt]);
   const missing = error instanceof ApiError && error.status === 404;
 
   const run = async () => {
@@ -83,9 +138,10 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
             </div>
             {points.length > 1 && (
               <div className="perf-chart">
-                <EquityChart points={points} height={240} base={bt.config.starting_cash} intraday={bot.timeframe !== "daily"} />
+                <EquityChart points={points} height={240} base={bt.config.starting_cash} intraday={bot.timeframe !== "daily"} compare={compare} label="This bot" />
               </div>
             )}
+            <BenchmarkTable bt={bt} color="#9b87f5" />
             <div className="perf-facts">
               {bt.walk_forward && bt.walk_forward.length > 0 && (
                 <div className="perf-fact">

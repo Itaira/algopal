@@ -211,7 +211,21 @@ export interface BacktestMetrics {
   interest_return?: number;
   total_return_ex_interest?: number;
   cash_yield_avg?: number;
+  return_per_dd?: number | null;
 }
+
+/** One side of the benchmark comparison (bot, SPY buy and hold, 60/40), measured on the same dates. */
+export interface BenchmarkStats {
+  label?: string;
+  total_return: number;
+  cagr: number;
+  sharpe: number;
+  max_drawdown: number;
+  return_per_dd: number | null;
+  excess_return?: number;
+  excess_cagr?: number;
+}
+export interface Benchmarks { bot: BenchmarkStats; spy?: BenchmarkStats; sixty_forty?: BenchmarkStats }
 
 export interface Backtest {
   strategy: string;
@@ -219,6 +233,8 @@ export interface Backtest {
   params: Record<string, unknown>;
   config: { starting_cash: number; slippage: number; commission: number; profile: string; symbols: string[]; timeframe: string; cash_yield?: string };
   equity?: [string, number][];
+  benchmarks?: Benchmarks;
+  benchmark_equity?: { spy?: [string, number][]; sixty_forty?: [string, number][] };
   trades?: Record<string, unknown>[];
   monte_carlo?: { p5_dd: number; p50_dd: number; p95_dd: number; worst_dd: number; p5_final: number; p50_final: number; p95_final: number; n_trades: number; n_paths: number };
   walk_forward?: { test_start: string; test_end: string; oos_return: number }[];

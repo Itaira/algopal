@@ -2,7 +2,7 @@ import "../styles/research.css";
 import { hueFor, hueStyle } from "../lib/hue";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarBlank, CaretDown, CaretUp, CircleNotch, Clock, Coins, Play, Shuffle, Timer, Warning } from "@phosphor-icons/react";
+import { CalendarBlank, CaretDown, CaretUp, ChartLineUp, CircleNotch, Clock, Coins, PiggyBank, Play, Shuffle, Timer, Warning } from "@phosphor-icons/react";
 import { api } from "../lib/api";
 import { useTick } from "../lib/live";
 import { useBacktestSummary, useStrategies, type BacktestSummary } from "../lib/hooks";
@@ -24,7 +24,9 @@ interface Row extends BacktestSummary {
   displayName: string;
 }
 
-type SortKey = "bot" | "bars" | "period" | "trades" | "total_return" | "cagr" | "sharpe" | "max_drawdown" | "win_rate" | "profit_factor" | "avg_r" | "run";
+type SortKey = "bot" | "bars" | "period" | "trades" | "total_return" | "cagr" | "sharpe" | "max_drawdown" | "vs_spy" | "rdd" | "win_rate" | "profit_factor" | "avg_r" | "run";
+
+const NA = -1e9;   // rows without a benchmark sort last
 
 const ACCESSORS: Record<SortKey, (r: Row) => number | string> = {
   bot: (r) => r.displayName.toLowerCase(),
@@ -35,6 +37,8 @@ const ACCESSORS: Record<SortKey, (r: Row) => number | string> = {
   cagr: (r) => r.metrics.cagr,
   sharpe: (r) => r.metrics.sharpe,
   max_drawdown: (r) => r.metrics.max_drawdown,
+  vs_spy: (r) => r.benchmarks?.spy?.excess_return ?? NA,
+  rdd: (r) => r.benchmarks?.bot?.return_per_dd ?? NA,
   win_rate: (r) => r.metrics.win_rate,
   profit_factor: (r) => r.metrics.profit_factor,
   avg_r: (r) => r.metrics.avg_r,
@@ -81,7 +85,7 @@ function LeaderCard({ r, rank }: { r: Row; rank: number }) {
       <span className="lead-stats">
         <span title={GLOSSARY.sharpe}><span className="k">Sharpe</span><span className="v">{num(r.metrics.sharpe)}</span></span>
         <span title={GLOSSARY.maxDrawdown}><span className="k">Max drop</span><span className="v down">{pct(r.metrics.max_drawdown)}</span></span>
-        <span title={GLOSSARY.trades}><span className="k">Trades</span><span className="v">{r.metrics.n_trades}</span></span>
+        <span title={GLOSSARY.excessReturn}><span className="k">vs SPY</span><span className={`v ${tone(r.benchmarks?.spy?.excess_return)}`}>{r.benchmarks?.spy ? pctSigned(r.benchmarks.spy.excess_return) : "–"}</span></span>
       </span>
     </a>
   );
@@ -90,6 +94,8 @@ function LeaderCard({ r, rank }: { r: Row; rank: number }) {
 const NOTES: { icon: typeof Clock; text: string }[] = [
   { icon: Clock, text: "Orders fill on the next bar's open after a signal fires, never the same bar's close." },
   { icon: Coins, text: "Every fill pays slippage plus a small per-share commission, the same as a live paper trade." },
+  { icon: PiggyBank, text: "Cash not invested earns the 13-week T-bill rate of each day (about 0% in 2021, 5% in 2023), as a broker sweep would pay." },
+  { icon: ChartLineUp, text: "Every result sits next to SPY buy-and-hold and a 60/40 SPY/AGG portfolio over exactly the same dates." },
   { icon: CalendarBlank, text: "Year-by-year figures come from a walk-forward split: recent years are always out of sample." },
   { icon: Shuffle, text: "Drawdown ranges come from reshuffling the same trades 5,000 times (Monte Carlo), not from new data." },
   { icon: Warning, text: "The symbol universe is today's index members, so failed or removed companies are missing (survivorship bias)." },
@@ -157,6 +163,17 @@ export default function Research() {
     { key: "cagr", header: <SortHeader label="CAGR" active={sort.key === "cagr"} dir={sort.dir} onClick={() => toggleSort("cagr")} />, info: "cagr", align: "right", render: (r) => <span className={tone(r.metrics.cagr)}>{pctSigned(r.metrics.cagr)}</span> },
     { key: "sharpe", header: <SortHeader label="Sharpe" active={sort.key === "sharpe"} dir={sort.dir} onClick={() => toggleSort("sharpe")} />, info: "sharpe", align: "right", render: (r) => <b className="sharpe-cell">{num(r.metrics.sharpe)}</b> },
     { key: "max_drawdown", header: <SortHeader label="Max drop" active={sort.key === "max_drawdown"} dir={sort.dir} onClick={() => toggleSort("max_drawdown")} />, info: "maxDrawdown", align: "right", render: (r) => <span className="down">{pct(r.metrics.max_drawdown)}</span> },
+    { key: "vs_spy", header: <SortHeader label="vs SPY" active={sort.key === "vs_spy"} dir={sort.dir} onClick={() => toggleSort("vs_spy")} />, info: "excessReturn", align: "right", render: (r) => <DeltaPill pct={r.benchmarks?.spy?.excess_return} title="Total return minus SPY buy-and-hold over the same dates" /> },
+    {
+      key: "rdd", header: <SortHeader label="Return ÷ drop" active={sort.key === "rdd"} dir={sort.dir} onClick={() => toggleSort("rdd")} />, info: "returnPerDrawdown", align: "right",
+      render: (r) => {
+        const b = r.benchmarks;
+        const mine = b?.bot?.return_per_dd;
+        const spy = b?.spy?.return_per_dd;
+        const beat = mine != null && spy != null && mine > spy;
+        return <span className="rdd-cell"><b className={beat ? "up" : ""}>{num(mine)}</b>{spy != null && <span className="cell-sub">SPY {num(spy)}</span>}</span>;
+      },
+    },
     { key: "win_rate", header: <SortHeader label="Win rate" active={sort.key === "win_rate"} dir={sort.dir} onClick={() => toggleSort("win_rate")} />, info: "winRate", align: "right", render: (r) => pct(r.metrics.win_rate, 0) },
     { key: "profit_factor", header: <SortHeader label="Profit factor" active={sort.key === "profit_factor"} dir={sort.dir} onClick={() => toggleSort("profit_factor")} />, info: "profitFactor", align: "right", render: (r) => num(r.metrics.profit_factor) },
     { key: "avg_r", header: <SortHeader label="Avg R" active={sort.key === "avg_r"} dir={sort.dir} onClick={() => toggleSort("avg_r")} />, info: "avgR", align: "right", render: (r) => num(r.metrics.avg_r) },
@@ -172,6 +189,16 @@ export default function Research() {
     .sort((a, b) => b.metrics.sharpe - a.metrics.sharpe).slice(0, 3);
 
   const maxAbsSharpe = Math.max(1, ...rows.map((r) => Math.abs(r.metrics.sharpe)));
+
+  // the market over the daily bots' window (they share the same years), from the most recent daily run
+  const dailyMain = mainRows.filter((r) => r.config.timeframe === "daily" && r.benchmarks?.spy);
+  const market = [...dailyMain].sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
+  const beatReturn = dailyMain.filter((r) => (r.benchmarks?.spy?.excess_return ?? -1) > 0).length;
+  const beatRdd = dailyMain.filter((r) => {
+    const mine = r.benchmarks?.bot?.return_per_dd;
+    const spy = r.benchmarks?.spy?.return_per_dd;
+    return mine != null && spy != null && mine > spy;
+  }).length;
   const sharpeRanked = [...rows].sort((a, b) => b.metrics.sharpe - a.metrics.sharpe);
 
   const runBacktest = async () => {
@@ -278,6 +305,24 @@ export default function Research() {
         </Card>
 
         <div className="span-5 stack">
+          {market?.benchmarks?.spy && (
+            <Card title="The market, same dates" info="benchmark" sub={`Daily bots' window, ${day(market.metrics.start)} to ${day(market.metrics.end)}`} className="rise">
+              <div className="mkt-rows">
+                {([["SPY buy and hold", market.benchmarks.spy, "#bd8230"], ["60/40 SPY/AGG", market.benchmarks.sixty_forty, "#c060d4"]] as const).map(([name, s, c]) => s && (
+                  <div className="mkt-row" key={name}>
+                    <span className="mkt-name"><i style={{ background: c }} />{name}</span>
+                    <span className="mkt-fig"><span className="k">Total</span><span className={`v ${tone(s.total_return)}`}>{pctSigned(s.total_return)}</span></span>
+                    <span className="mkt-fig"><span className="k">Max drop</span><span className="v down">{pct(s.max_drawdown)}</span></span>
+                    <span className="mkt-fig"><span className="k">Return ÷ drop</span><span className="v">{num(s.return_per_dd)}</span></span>
+                  </div>
+                ))}
+              </div>
+              <p className="run-note">
+                <b>{beatReturn} of {dailyMain.length}</b> daily bots made more than SPY over the period; <b>{beatRdd} of {dailyMain.length}</b> earned more per unit of
+                drawdown. Bots keep most of the account in cash, so the second comparison is the fairer one for them.
+              </p>
+            </Card>
+          )}
           <Card title="Run a backtest" sub="Replays history through a bot's current settings" className="rise">
             <div className="run-form">
               <label className="run-field">
