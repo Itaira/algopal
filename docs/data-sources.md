@@ -49,6 +49,10 @@ Plan (roadmap Phase 3): load the SEC insider data sets into SQLite, define clust
 purchases "P", ≥ $100k total, within 30 days), run the same event study as the anomaly research (excess return after
 the filing date, never the trade date), then build a bot only if it beats SPY in both halves of the sample.
 
+Done 2026-09-13: see [insider-buying.md](insider-buying.md). For S&P 500 stocks there is no reliable edge (a small
+60-day drift before 2016, nothing since 2021), so nothing was built. SEC's servers refuse downloads whose User-Agent
+has no contact email; the study reads `SEC_USER_AGENT` from `.env`.
+
 ## TipRanks (checked 2026-09-13)
 
 TipRanks packages analyst ratings and price targets, analyst "star" rankings, insider trades, hedge fund holdings,

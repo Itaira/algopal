@@ -1,7 +1,7 @@
 # Research scripts (2026-09-13)
 
-Standalone studies behind [docs/anomaly-scanner.md](../docs/anomaly-scanner.md) and
-[docs/github-research.md](../docs/github-research.md). They read bars through the normal cached provider and write
+Standalone studies behind [docs/anomaly-scanner.md](../docs/anomaly-scanner.md),
+[docs/github-research.md](../docs/github-research.md) and [docs/insider-buying.md](../docs/insider-buying.md). They read bars through the normal cached provider and write
 their outputs to the path given on the command line. ML scripts need the research dependency group
 (`uv run --group research ...`: scikit-learn, LightGBM).
 
@@ -13,6 +13,7 @@ their outputs to the path given on the command line. ML scripts need the researc
 | ml_prep.py → ml_study2.py | Tuned LightGBM, rank and "big rise" targets, sector and market features | `... research/ml_prep.py D.pkl`, then `... research/ml_study2.py D.pkl` |
 | ml_bigrise.py → ml_diag.py | Is the "big rise" model just picking volatile stocks? | `... research/ml_bigrise.py D.pkl P.pkl`, then `... research/ml_diag.py P.pkl` |
 | grid_study.py | Long-only ETF grid bot vs buy-and-hold, tuned in-sample, scored out of sample | `uv run python research/grid_study.py` |
+| insider_study.py | Does insider cluster buying (SEC Form 4, >= 2 insiders, >= $100k, 30 days) beat SPY from the filing date? Result: [docs/insider-buying.md](../docs/insider-buying.md) | `uv run python research/insider_study.py OUT_DIR [--refresh]` (needs `SEC_USER_AGENT` with a contact email in `.env` for the first download; `--refresh` backfills 21 years of prices once) |
 
 Samples: A = `representative_sample(universe, 80)` (seed 13, the backtest sample), B = 80 other stocks (seed 29).
 Universe = today's S&P 500 members (survivorship bias flatters long-horizon results).
