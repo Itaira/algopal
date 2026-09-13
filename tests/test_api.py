@@ -86,3 +86,17 @@ def test_intraday_endpoint_and_1m_bars(client):
     assert "agents" in d and "stream" in d and d["tick_seconds"] > 0
     b = client.get("/api/bars/SPY?interval=1m&limit=30").json()
     assert len(b["bars"]) == 30
+
+
+def test_standby_pauses_all_bots_and_persists(client):
+    r = client.post("/api/standby", json={"on": True})
+    assert r.status_code == 200 and r.json() == {"standby": True, "open_positions": 0}
+    s = client.get("/api/status").json()["status"]
+    assert s["standby"] is True and s["manual_halt"] is False          # separate from the kill switch
+    assert client.post("/api/agents/research/run").status_code == 409    # no manual runs while paused
+    orch = client.app.state.orch
+    assert all(a.hold() for a in orch.agents)
+    assert orch.repo.get_setting("standby") is True                      # survives a restart
+    assert client.post("/api/standby", json={"on": False}).json()["standby"] is False
+    assert not any(a.hold() for a in orch.agents)
+    assert client.post("/api/agents/research/run").status_code == 200

@@ -94,5 +94,6 @@ uv run ruff check .
 - **Agent in error state**: hover the card message; see `agent_logs` in the live log; the agent retries
   with backoff automatically.
 - **Halted after restart**: the kill switch persisted; press Resume.
+- **Nothing updates and "Bots paused" shows**: the engine is in standby (persists across restarts); press Wake bots.
 - **IBKR connect refused**: TWS/Gateway not running, API not enabled, wrong port, or a live port without
   both gates.

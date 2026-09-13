@@ -60,6 +60,7 @@ export interface PlatformStatus {
   day_pnl_pct: number;
   halted: boolean;
   manual_halt: boolean;
+  standby?: boolean;
   breaker: { allowed: boolean; halt: boolean; size_multiplier: number; reasons: string[] };
   regime_on: boolean;
   regime: { spy?: number; sma200?: number; mom12?: number; risk_on?: boolean };

@@ -58,6 +58,8 @@ class Orchestrator:
         self.allocations: dict[str, float] = {**defaults, **(repo.get_setting("allocations") or {})}
         self._enabled: dict[str, bool] = repo.get_setting("agents_enabled") or {}
         self.manual_halt: bool = bool(repo.get_setting("manual_halt", False))
+        # standby: every agent loop is held (no price polling, no news scoring, so no Claude tokens); persisted
+        self.standby: bool = bool(repo.get_setting("standby", False))
         self.breaker = CircuitBreaker(self.profile)
         self.regime_on = True
         self.regime_detail: dict = {}
@@ -80,6 +82,8 @@ class Orchestrator:
         self.watchdog = WatchdogAgent(self, interval_s=float(settings.watchdog_interval_s))
         wl = repo.get_setting("intraday_watchlist") or {}
         self.stream.subscribe(wl.get("symbols", []) + ["SPY", "QQQ"])
+        for a in self.agents:
+            a.hold = self._held
 
     def _load_overrides(self) -> dict[str, dict]:
         """Saved parameter edits, re-validated so a bad row cannot stop the platform from starting."""
@@ -143,6 +147,9 @@ class Orchestrator:
         for a in self.agents:
             await a.start()
         self.repo.add_log("manager", f"platform started in {self.settings.mode_label} mode, profile {self.profile.name}")
+        if self.standby:
+            self.repo.add_log("manager", "bots are paused (standby): no market watching and no Claude news scoring "
+                                         "until you wake them", "WARN")
 
     async def stop_all(self) -> None:
         for a in self.agents:
@@ -276,6 +283,26 @@ class Orchestrator:
         self.repo.add_log("manager", f"KILL SWITCH: {reason}; flattened {len(fills)} positions", "ERROR")
         return dict(halted=True, flattened=len(fills))
 
+    def _held(self) -> bool:
+        return self.standby
+
+    def set_standby(self, on: bool) -> dict:
+        """Pause or wake every agent at once. Separate from the kill switch and from per-bot pauses: waking the
+        engine never resumes a bot the user or the watchdog paused, and never lifts the kill switch."""
+        on = bool(on)
+        open_positions = len(self.repo.open_positions())
+        if on != self.standby:
+            self.standby = on
+            self.repo.set_setting("standby", on)
+            if on:
+                self.repo.add_log("manager", "bots paused by user (standby): no market watching, no Claude news "
+                                             f"scoring; {open_positions} open positions are not monitored", "WARN")
+            else:
+                self.repo.add_log("manager", "bots woken by user", "WARN")
+                for a in self.agents:
+                    a.trigger()
+        return dict(standby=self.standby, open_positions=open_positions)
+
     async def resume(self) -> dict:
         self.manual_halt = False
         self.repo.set_setting("manual_halt", False)
@@ -315,7 +342,7 @@ class Orchestrator:
         d = self.last_decision
         return dict(mode=self.settings.mode_label, broker=self.settings.broker, equity=self.equity, cash=self.cash,
                     drawdown=d.drawdown, day_pnl_pct=d.day_pnl_pct, halted=self.manual_halt or d.halt,
-                    manual_halt=self.manual_halt, breaker=dict(allowed=d.allowed, halt=d.halt,
+                    manual_halt=self.manual_halt, standby=self.standby, breaker=dict(allowed=d.allowed, halt=d.halt,
                                                               size_multiplier=d.size_multiplier, reasons=d.reasons),
                     regime_on=self.regime_on, regime=self.regime_detail, profile=self.profile.to_dict(),
                     allocations=self.allocations, market_open=is_market_open(), market=market_clock(),

@@ -32,6 +32,7 @@ class BaseAgent:
         self._wake = asyncio.Event()
         self._backoff = 0.0
         self.max_backoff = 900.0
+        self.hold = lambda: False       # set by the orchestrator: True while the whole engine is in standby
 
     # ---- lifecycle ----
     async def start(self) -> None:
@@ -71,7 +72,7 @@ class BaseAgent:
     # ---- loop ----
     async def _loop(self) -> None:
         while not self._stop.is_set():
-            if self.state == "paused":
+            if self.state == "paused" or self.hold():
                 await self._sleep(1.0)
                 continue
             started = datetime.now(UTC).replace(tzinfo=None)
@@ -123,7 +124,8 @@ class BaseAgent:
             log.debug("could not persist log line: %s", e)
 
     def status(self) -> dict:
-        return dict(name=self.name, state=self.state, interval=self.interval_s, runs=self.runs, errors=self.errors,
+        state = "standby" if self.hold() and self.state in ("running", "error") else self.state
+        return dict(name=self.name, state=state, interval=self.interval_s, runs=self.runs, errors=self.errors,
                     last_error=self.last_error, last_run=self.last_run.isoformat() if self.last_run else None,
                     last_ok=self.last_ok.isoformat() if self.last_ok else None,
                     next_run=self.next_run.isoformat() if self.next_run else None, last_message=self.last_message)

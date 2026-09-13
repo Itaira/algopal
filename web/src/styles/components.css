@@ -36,6 +36,16 @@
 .kill-btn:active { transform: translateY(1px); }
 .kill-btn.resume { border-color: var(--accent-line); color: var(--accent-strong); }
 .kill-btn.resume .ico { background: var(--accent); color: var(--accent-ink); }
+.standby-btn {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--line-2);
+  background: transparent; color: var(--text-2); font: 600 var(--fs-11)/1 var(--font-mono); letter-spacing: var(--track-label); text-transform: uppercase;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+.standby-btn:hover { background: rgb(189 179 224 / 0.08); color: var(--text-1); }
+.standby-btn:active { transform: translateY(1px); }
+.standby-btn.on { border-color: rgb(243 172 73 / 0.6); color: var(--warn); }
+.standby-btn.on:hover { background: rgb(243 172 73 / 0.1); }
+.warn-note { border-left: 2px solid var(--warn); padding-left: 10px; }
 .main { flex: 1; min-width: 0; }
 .page { max-width: var(--page-max); margin: 0 auto; padding: 18px 20px 64px; display: grid; gap: 20px; align-content: start; }
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--s-4); flex-wrap: wrap; padding: 6px 4px 2px; }
@@ -51,7 +61,8 @@
   .island-right { margin-left: auto; }
   .island-right .hide-narrow { display: none; }
   .figure.xl { font-size: var(--fs-40); }
-  .kill-btn .lbl { display: none; }
+  .kill-btn .lbl, .standby-btn .lbl { display: none; }
+  .standby-btn { width: 36px; padding: 0; justify-content: center; }
   .kill-btn { padding: 0; }
   .dock {
     display: flex; justify-content: space-around; position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-nav); padding: 0 4px;
@@ -77,6 +88,7 @@
 .dot { width: 7px; height: 7px; background: var(--text-3); flex: none; }
 .dot.running { background: var(--up); }
 .dot.paused { background: var(--warn); }
+.dot.standby { background: var(--warn); opacity: 0.6; }
 .dot.error { background: var(--down); }
 .state { display: inline-flex; align-items: center; gap: 8px; font: 500 var(--fs-11)/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); white-space: nowrap; }
 .tag {

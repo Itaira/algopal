@@ -11,7 +11,8 @@ from ..risk.profile import PROFILES
 from .. import roadmap
 from ..strategies import explain, param_meta
 from ..strategies.registry import all_strategies
-from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, OptimizeRequest, ParamsUpdate, ProfileUpdate, RoadmapToggle
+from .schemas import (AgentToggle, AllocationUpdate, BacktestRequest, OptimizeRequest, ParamsUpdate, ProfileUpdate,
+                      RoadmapToggle, StandbyRequest)
 
 router = APIRouter(prefix="/api")
 
@@ -107,6 +108,8 @@ async def agent_action(name: str, action: str, request: Request):
     elif action == "resume":
         agent.resume()
     elif action == "run":
+        if orch.standby:
+            raise HTTPException(409, "All bots are paused (standby). Wake them first.")
         agent.trigger()
     elif action == "enable":
         orch.set_agent_enabled(name, True)
@@ -289,6 +292,12 @@ async def kill(request: Request, flatten: bool = True):
 @router.post("/resume")
 async def resume(request: Request):
     return await _orch(request).resume()
+
+
+@router.post("/standby")
+def standby(body: StandbyRequest, request: Request):
+    """Pause (on=true) or wake (on=false) every agent: no market watching and no Claude news scoring while paused."""
+    return _orch(request).set_standby(body.on)
 
 
 @router.get("/watchlist")

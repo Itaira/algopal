@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChartLineUp, Flask, House, ListChecks, Pulse, Robot, SlidersHorizontal, Power } from "@phosphor-icons/react";
+import { ChartLineUp, Flask, House, ListChecks, Pause, Play, Pulse, Robot, SlidersHorizontal, Power } from "@phosphor-icons/react";
 import { useConnected, useLive, useTick } from "../lib/live";
 import { etTime, money, pctSigned, until, tone } from "../lib/format";
 import { href, useRoute } from "../lib/router";
 import { Tooltip } from "./ui";
 import { KillDialog } from "./KillDialog";
+import { StandbyDialog } from "./StandbyDialog";
 
 export const NAV = [
   { path: "/", label: "Overview", icon: House },
@@ -63,6 +64,11 @@ function StatusChips() {
       <Tooltip text={<>{s.regime_on ? "Risk-on: long swing bots may open trades." : "Risk-off: long swing bots will not open new trades."} {r.spy ? `SPY ${r.spy.toFixed(0)} vs its 200-day average ${r.sma200?.toFixed(0)}; 12-month return ${pctSigned(r.mom12 ?? 0)}.` : ""}</>}>
         {(bind) => <span className={`chip ${s.regime_on ? "good" : "warn"}`} tabIndex={0} {...bind}>{s.regime_on ? "Risk-on" : "Risk-off"}</span>}
       </Tooltip>
+      {s.standby && (
+        <Tooltip text="Every bot is paused: no market watching and no Claude news scoring, so no API tokens are used. Wake them from the top bar.">
+          {(bind) => <span className="chip warn" tabIndex={0} {...bind}><span className="dot paused" />Bots paused</span>}
+        </Tooltip>
+      )}
       <Tooltip text={why}>
         {(bind) => <span className={`chip ${limitsCls}`} tabIndex={0} {...bind}>{limits}</span>}
       </Tooltip>
@@ -75,6 +81,7 @@ export function Shell({ crumb, children }: { title?: string; crumb?: ReactNode; 
   const route = useRoute();
   const live = useLive();
   const [kill, setKill] = useState(false);
+  const [standby, setStandby] = useState(false);
   const pathKey = route.path.join("/");
   useEffect(() => { window.scrollTo(0, 0); }, [pathKey]);
   const s = live?.status;
@@ -113,6 +120,17 @@ export function Shell({ crumb, children }: { title?: string; crumb?: ReactNode; 
               </Tooltip>
             )}
             {s && (
+              <Tooltip text={s.standby ? "Bots are paused and use no tokens. Click to wake them." : "Pause every bot's watching (prices, scanners, Claude news scoring) to stop token use."}>
+                {(bind) => (
+                  <button type="button" className={`standby-btn${s.standby ? " on" : ""}`} onClick={() => setStandby(true)} {...bind}
+                    aria-label={s.standby ? "Wake all bots" : "Pause all bots"} aria-pressed={!!s.standby}>
+                    {s.standby ? <Play size={15} weight="bold" /> : <Pause size={15} weight="bold" />}
+                    <span className="lbl">{s.standby ? "Wake bots" : "Pause bots"}</span>
+                  </button>
+                )}
+              </Tooltip>
+            )}
+            {s && (
               <button type="button" className={`kill-btn${s.halted ? " resume" : ""}`} onClick={() => setKill(true)} aria-label={s.halted ? "Resume trading" : "Kill switch: stop all trading"}>
                 <span className="ico"><Power size={16} weight="bold" /></span>
                 <span className="lbl">{s.halted ? "Resume" : "Kill switch"}</span>
@@ -137,6 +155,7 @@ export function Shell({ crumb, children }: { title?: string; crumb?: ReactNode; 
         ))}
       </nav>
       <KillDialog open={kill} onClose={() => setKill(false)} halted={!!s?.halted} />
+      <StandbyDialog open={standby} onClose={() => setStandby(false)} standby={!!s?.standby} openPositions={live?.positions?.length ?? 0} />
       {s?.halted && <span className="sr-only" role="status">Trading is halted.</span>}
     </div>
   );

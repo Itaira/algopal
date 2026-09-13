@@ -35,7 +35,10 @@ peach, amber, sky, orchid, rose) so every bot, roadmap phase and pipeline step k
 | Roadmap | `#/roadmap?item=` | Progress on [profitability-roadmap.md](profitability-roadmap.md): overall percentage, per-phase progress bar, next item, success criteria, every checklist item with a check button. The markdown file is the source of truth; ticking an item here rewrites its `- [ ]` / `- [x]` box. Overview shows a compact version |
 
 The kill switch sits in the top bar on every page and opens a confirmation dialog: halt and close all, or
-halt and keep positions. The top bar also shows the market clock, regime, breaker state, equity, today's
+halt and keep positions. Next to it, **Pause bots / Wake bots** puts the whole engine in standby (see
+[risk.md](risk.md#standby-pause-all-bots)): no price polling, scanners, forecasts or Claude news scoring, so no API
+tokens are used; a "Bots paused" chip shows in the status row and agent badges read "Standby". The dialog warns when
+open positions would go unmonitored. The top bar also shows the market clock, regime, breaker state, equity, today's
 P&L and the mode (Paper / IBKR paper / LIVE money).
 
 ## Optimizer
@@ -78,6 +81,7 @@ a time; the latest result per bot is saved in the settings table.
 | POST | /api/strategies/{key}/optimize `{mode}` · GET /api/optimize/{id} · POST /api/optimize/{id}/cancel · GET /api/strategies/{key}/optimize/latest | optimizer jobs (409 if one is running) |
 | GET | /api/settings · PUT /api/settings/profile · PUT /api/settings/allocations | risk controls |
 | POST | /api/kill?flatten=true · POST /api/resume | kill switch |
+| POST | /api/standby `{"on": true}` | pause (true) or wake (false) every agent; persisted |
 | GET | /api/watchlist, /news, /sentiment/{symbol}, /forecast/{symbol}, /bars/{symbol}?interval=1d\|5m\|1m | research/data |
 | GET | /api/intraday | fast layer: stocks in play, per-agent day stats, stream health |
 | GET | /api/backtests?summary=true (with a 48-point `spark`) · /api/backtests/{name} · POST /api/backtests/run | backtests |

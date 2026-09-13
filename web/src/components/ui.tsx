@@ -104,7 +104,7 @@ export function Stat({ label, value, sub, tone, info }: { label: string; value: 
 }
 
 /* ---------- State ---------- */
-const STATE_WORDS: Record<string, string> = { running: "Running", paused: "Paused", error: "Error", stopped: "Stopped", idle: "Idle" };
+const STATE_WORDS: Record<string, string> = { running: "Running", paused: "Paused", standby: "Standby", error: "Error", stopped: "Stopped", idle: "Idle" };
 export function StateBadge({ state, enabled = true }: { state: string; enabled?: boolean }) {
   const s = !enabled ? "paused" : state;
   return (

@@ -8,7 +8,8 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 - **Engine**: running locally (`nohup uv run python run.py >> data/bot.log 2>&1 &`, ready after ~60 s on
   http://localhost:8000). Paper money only (SimBroker, $100,000, flat). **Kill switch engaged since 13:41 by the
-  user** and persists across restarts; do not resume it unless the user asks.
+  user** and persists across restarts; do not resume it unless the user asks. Since 2026-09-13 the top bar also has
+  **Pause bots** (standby: all agents held, no Claude tokens, persisted); it was left awake, the user decides.
 - **Git**: `main` is 22 commits ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
   only when the user asks. The push will include `auto_invest/data/`, which was never on GitHub before (a
   `.gitignore` rule hid it; fixed).

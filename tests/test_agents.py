@@ -162,3 +162,26 @@ def test_market_hours():
     assert not market_hours.is_market_open(datetime(2025, 1, 4, 10, 0, tzinfo=et))  # Saturday
     assert market_hours.is_after_close(datetime(2025, 1, 6, 17, 0, tzinfo=et))
     assert market_hours.next_open(datetime(2025, 1, 3, 17, 0, tzinfo=et)).weekday() == 0
+
+
+async def test_held_agent_skips_runs_until_released():
+    import asyncio
+
+    from auto_invest.agents.base import BaseAgent
+    from auto_invest.store.repo import Repo
+
+    class Counter(BaseAgent):
+        async def run_once(self):
+            return "ran"
+
+    held = {"on": True}
+    a = Counter("counter", 0.05, Repo.from_path(":memory:"))
+    a.hold = lambda: held["on"]
+    await a.start()
+    await asyncio.sleep(0.3)
+    assert a.runs == 0 and a.status()["state"] == "standby"
+    held["on"] = False
+    a.trigger()
+    await asyncio.sleep(0.3)
+    await a.stop()
+    assert a.runs >= 1

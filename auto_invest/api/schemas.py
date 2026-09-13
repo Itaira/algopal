@@ -24,6 +24,10 @@ class AllocationUpdate(BaseModel):
     allocations: dict[str, float]
 
 
+class StandbyRequest(BaseModel):
+    on: bool
+
+
 class AgentToggle(BaseModel):
     enabled: bool
 
