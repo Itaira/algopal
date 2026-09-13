@@ -24,6 +24,7 @@ Interactive Brokers adapter built and gated behind two explicit flags; never ena
 | [runbook.md](runbook.md) | Install, configure, run, backtest, test, troubleshoot |
 | [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
+| [profitability-roadmap.md](profitability-roadmap.md) | Checklist to make the bots profitable: trustworthy measurement, stop losses, realism, new edges, validation, paper proof |
 | [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
 | [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
