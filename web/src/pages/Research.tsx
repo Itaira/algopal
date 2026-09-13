@@ -192,7 +192,10 @@ export default function Research() {
 
   // the market over the daily bots' window (they share the same years), from the most recent daily run
   const dailyMain = mainRows.filter((r) => r.config.timeframe === "daily" && r.benchmarks?.spy);
-  const market = [...dailyMain].sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
+  // the window most daily bots share (the anomaly scanner learns for an extra year), latest run within it
+  const starts = dailyMain.map((r) => r.metrics.start);
+  const common = starts.sort((a, b) => starts.filter((s) => s === b).length - starts.filter((s) => s === a).length)[0];
+  const market = [...dailyMain].filter((r) => r.metrics.start === common).sort((a, b) => (a.ts < b.ts ? 1 : -1))[0];
   const beatReturn = dailyMain.filter((r) => (r.benchmarks?.spy?.excess_return ?? -1) > 0).length;
   const beatRdd = dailyMain.filter((r) => {
     const mine = r.benchmarks?.bot?.return_per_dd;
