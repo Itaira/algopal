@@ -97,10 +97,12 @@ def recommend(rows: list[dict]) -> tuple[int | None, str]:
         return None, "The current settings could not be backtested, so nothing can be compared."
     base_oos = rows[0]["oos"]["sharpe"] or 0.0
     ok = [i for i, r in enumerate(rows) if not r.get("error") and r["is"]["trades"] >= MIN_IS_TRADES
+          and (r["is"]["sharpe"] or 0.0) > 0
           and (r["oos"]["sharpe"] or 0.0) > 0 and (r["oos"]["sharpe"] or 0.0) >= base_oos]
     if not ok:
-        return None, ("No candidate held up out of sample: none had a positive out-of-sample Sharpe at least as "
-                      f"good as the current settings with {MIN_IS_TRADES}+ in-sample trades. Keep the current settings.")
+        return None, ("No candidate was profitable in both halves: none had a positive Sharpe in-sample and out of "
+                      f"sample, at least as good as the current settings out of sample, with {MIN_IS_TRADES}+ in-sample "
+                      "trades. Keep the current settings.")
     best = max(ok, key=lambda i: rows[i]["is"]["sharpe"] or 0.0)
     if best == 0:
         return None, "Your current settings ranked best in-sample and held up out of sample. Keep them."
