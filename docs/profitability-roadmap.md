@@ -68,6 +68,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost.
 - [ ] **Something useful to hold in risk-off.** Bonds or T-bills instead of idle cash when the regime flag is off.
 - [ ] **Quality or low-volatility tilt** inside the momentum book to cut its crash risk.
+- [ ] **Analyst rating changes, TipRanks-style.** Free yfinance history of upgrades, downgrades and price targets
+  (2012 onward). Event study after the rating date on both samples, plus firms ranked by their past calls (no
+  look-ahead). A filter or bot only if it beats SPY on both samples. See [data-sources.md](data-sources.md) and
+  [next-steps.md](next-steps.md).
 - [ ] **Insider cluster buying (SEC Form 4).** Several insiders buying in the open market within weeks has the best
   evidence of the "follow the smart money" ideas. Load the SEC insider data sets (free, 2006 onward), event-study the
   return after the filing date, and build a bot only if it beats SPY in both halves. 13F fund holdings are slower

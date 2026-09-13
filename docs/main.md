@@ -4,21 +4,22 @@ Product name shown in the dashboard; the repository, Python package (`auto_inves
 original `auto-invest` name.
 
 An agentic paper-trading platform for US stocks. A manager agent orchestrates scanner, research,
-forecast and fourteen strategy agents (eight swing, six fast intraday) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
+forecast, watchdog and fifteen strategy agents (eight swing, six fast intraday, one research-only) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
-**Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added (1-minute streams,
-stocks-in-play scanner, six 1-minute strategies, fast exits, day caps; intraday backtests not yet positive).
-**Dashboard v4** ("Nightglass" glass/bento redesign, 2026-09-13) of the React control room (see [dashboard.md](dashboard.md)) that explains every bot in plain
-English with a live rulebook, shows each bot's watched symbols on candle charts with its own indicators,
-exposes every parameter with explanations, and optimizes parameters with an honest in/out-of-sample split.
-Runs locally on demo money (SimBroker); hosting plan is local first, then Railway (see runbook.md).
-Interactive Brokers adapter built and gated behind two explicit flags; never enabled unless the user asks.
+**Status (2026-09-13):** v1 swing layer and v2 fast intraday layer built and backtested; dashboard "Studio"
+retouch (square edges, varied identity colours) with the KINETIC Bots brand, plain-English rulebooks, candle
+charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). anomaly detection runs as
+the bot behavior watchdog. Research on 2026-09-13 (anomaly scanner, freqtrade ideas, LightGBM, grid bot) found no
+new edge; backtests now use a representative sample, full history and the live 2-year window. Runs locally on paper
+money (SimBroker), currently halted by the user's kill switch. Interactive Brokers stays gated behind two explicit
+flags. **Where to pick up: [next-steps.md](next-steps.md).**
 
 ## Documents
 
 | Doc | What it covers |
 |---|---|
+| [next-steps.md](next-steps.md) | **Session handoff**: current state, what is done, prioritized next steps, open questions |
 | [architecture.md](architecture.md) | Components, data flow, agent loop, storage, error handling |
 | [strategies.md](strategies.md) | All strategies (8 swing + 6 intraday): rules, parameters, evidence, backtest results |
 | [risk.md](risk.md) | Risk profiles, sizing, stops, circuit breaker ladder, kill switch |
@@ -32,7 +33,7 @@ Interactive Brokers adapter built and gated behind two explicit flags; never ena
 | [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
-| [data-sources.md](data-sources.md) | yfinance vs Massive (formerly Polygon) check, and following insiders / fund filings (SEC Form 4, 13F) |
+| [data-sources.md](data-sources.md) | yfinance vs Massive (formerly Polygon) check; insiders / fund filings (SEC Form 4, 13F); TipRanks and analyst ratings |
 | [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
 | [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
@@ -75,6 +76,7 @@ auto_invest/   config, store (SQLite), data (yfinance/fake, indicators, patterns
 web/           React + TypeScript source of the dashboard (Vite); npm run build -> auto_invest/dashboard
 tests/         pytest suite (unit + integration with FakeProvider/SimBroker)
 docs/          this documentation
+research/      reproducible research scripts (event studies, ML, grid)
 reports/       backtest outputs (gitignored)
 data/          SQLite DB, universe cache (gitignored)
 .claude/       project skills (vendored trading skills) and plugin settings

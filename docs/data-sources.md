@@ -48,3 +48,26 @@ What the evidence says:
 Plan (roadmap Phase 3): load the SEC insider data sets into SQLite, define cluster buying (≥ 2 insiders, open-market
 purchases "P", ≥ $100k total, within 30 days), run the same event study as the anomaly research (excess return after
 the filing date, never the trade date), then build a bot only if it beats SPY in both halves of the sample.
+
+## TipRanks (checked 2026-09-13)
+
+TipRanks packages analyst ratings and price targets, analyst "star" rankings, insider trades, hedge fund holdings,
+news and blogger sentiment into a 1–10 **Smart Score** (8 factors). Its headline claim, about +17.8% a year for
+Smart Score 10 stocks since 2016, is TipRanks' own backtest and not independently verified.
+
+Access: the dashboard needs a login and scraping breaks its terms. The official API / MCP connector is paid (tiers
+via Stripe, prices not public) and its terms forbid building archives or training models on the data, which rules
+out backtesting on it. Third-party scrapers exist; don't use them.
+
+The testable parts are available free:
+
+| TipRanks ingredient | Free source | Plan |
+|---|---|---|
+| Analyst upgrades, downgrades, price targets | yfinance `Ticker.upgrades_downgrades`: every change since 2012 with firm, grades, action and price target | Event study (next-steps.md item 1) |
+| Top-ranked analysts | Rebuild: rank firms by the excess return after their past calls, recomputed yearly from earlier data only | Part of the same study |
+| Insider trades | SEC Insider Transactions Data Sets | next-steps.md item 2 |
+| Hedge fund holdings | SEC 13F data sets | Low priority (45-day lag) |
+
+Evidence in brief: prices tend to drift in the direction of a rating change for a few weeks (stronger for
+downgrades and for influential analysts); trading consensus ratings has mostly not beaten costs. Only a study on our
+own samples decides whether it goes into a bot.
