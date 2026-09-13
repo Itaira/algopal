@@ -84,9 +84,9 @@ export function Shell({ crumb, children }: { title?: string; crumb?: ReactNode; 
     <div className="app">
       <div className="island-wrap">
         <header className="island">
-          <a className="brand" href={href("/")} aria-label="auto-invest home">
+          <a className="brand" href={href("/")} aria-label="KINETIC Bots home">
             <BrandMark />
-            <span className="brand-name hide-narrow">auto-invest</span>
+            <span className="brand-name"><span className="brand-word">KINETIC</span><span className="brand-sub">Bots</span></span>
           </a>
           <nav className="nav-pill" aria-label="Main navigation">
             {NAV.map((n) => (

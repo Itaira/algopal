@@ -58,7 +58,7 @@ def create_app(settings: Settings | None = None, repo: Repo | None = None, provi
         await hub.stop()
         await orch.stop_all()
 
-    app = FastAPI(title="auto-invest", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="KINETIC Bots", version="0.1.0", lifespan=lifespan)
     app.state.settings, app.state.repo, app.state.orch, app.state.hub = settings, repo, orch, hub
     app.state.optimizer = OptimizerJobs(repo)
     app.include_router(router)

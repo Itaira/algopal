@@ -1,4 +1,7 @@
-# auto-invest — project index
+# KINETIC Bots — project index
+
+Product name shown in the dashboard; the repository, Python package (`auto_invest`) and paths keep the
+original `auto-invest` name.
 
 An agentic paper-trading platform for US stocks. A manager agent orchestrates scanner, research,
 forecast and fourteen strategy agents (eight swing, six fast intraday) 24/7; every entry carries a stop-loss, a portfolio circuit breaker

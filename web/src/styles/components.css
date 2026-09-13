@@ -10,7 +10,9 @@
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text-1); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
 .brand-mark { width: 14px; height: 14px; flex: none; }
-.brand-name { font: 600 var(--fs-13)/1 var(--font-mono); letter-spacing: 0.2em; text-transform: uppercase; }
+.brand-name { display: inline-flex; align-items: baseline; gap: 7px; line-height: 1; }
+.brand-word { font: 800 var(--fs-16)/1 var(--font-mono); letter-spacing: 0.16em; color: var(--text-1); }
+.brand-sub { font: 500 var(--fs-11)/1 var(--font-mono); letter-spacing: 0.04em; color: var(--accent-strong); }
 .nav-pill { display: flex; align-items: stretch; gap: 0; height: 100%; margin-inline: auto; }
 .nav-pill a {
   position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--text-2);
