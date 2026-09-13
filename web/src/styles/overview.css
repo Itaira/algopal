@@ -18,7 +18,7 @@
 .gauge-legend { display: grid; gap: 10px; width: 100%; }
 
 /* bot strip: horizontally scrolling data cards */
-.bot-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; overflow-x: auto; padding: 4px 22px 18px; scroll-snap-type: x proximity; }
+.bot-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 12px; overflow-x: auto; padding: 4px 22px 18px; scroll-snap-type: x proximity; scroll-padding-inline: 22px; }
 .bot-card {
   scroll-snap-align: start; display: grid; gap: 10px; padding: 16px; border-radius: var(--r-inset); text-align: left; color: inherit;
   background: rgb(255 255 255 / 0.03); border: 1px solid var(--line); transition: background var(--t-med) var(--ease), border-color var(--t-med) var(--ease), transform var(--t-med) var(--ease);

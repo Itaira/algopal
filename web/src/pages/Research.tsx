@@ -1,19 +1,22 @@
 import "../styles/research.css";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CaretDown, CaretUp, CircleNotch } from "@phosphor-icons/react";
-import { api, useApi } from "../lib/api";
-import { useStrategies } from "../lib/hooks";
-import type { Backtest } from "../lib/types";
+import { CalendarBlank, CaretDown, CaretUp, CircleNotch, Clock, Coins, Play, Shuffle, Timer, Warning } from "@phosphor-icons/react";
+import { api } from "../lib/api";
+import { useTick } from "../lib/live";
+import { useBacktestSummary, useStrategies, type BacktestSummary } from "../lib/hooks";
 import { clockTime, day, duration, num, parseTs, pct, pctSigned, tone } from "../lib/format";
-import { navigate } from "../lib/router";
-import { Button, Empty, ErrorBox, Panel, Skeleton } from "../components/ui";
+import { GLOSSARY } from "../lib/glossary";
+import { href, navigate } from "../lib/router";
+import { Empty, ErrorBox, Skeleton } from "../components/ui";
+import { Card, DeltaPill, Sparkline } from "../components/visual";
 import { DataTable, type Column } from "../components/DataTable";
 import { toast, toastError } from "../components/toast";
 
 const BARS_LABEL: Record<string, string> = { daily: "Daily", "5m": "5-minute", "1m": "1-minute" };
+const BACKTESTS_KEY = "/backtests?summary=true";
 
-interface Row extends Backtest {
+interface Row extends BacktestSummary {
   rowKey: string;
   baseKey: string;
   isVariant: boolean;
@@ -39,21 +42,68 @@ const ACCESSORS: Record<SortKey, (r: Row) => number | string> = {
 
 function SortHeader({ label, active, dir, onClick }: { label: string; active: boolean; dir: "asc" | "desc"; onClick: () => void }) {
   return (
-    <button type="button" className="sort-th" onClick={onClick}>
+    <button type="button" className={`sort-th${active ? " on" : ""}`} onClick={onClick}>
       {label}
       {active && (dir === "asc" ? <CaretUp size={11} weight="bold" /> : <CaretDown size={11} weight="bold" />)}
     </button>
   );
 }
 
+/** A light big percent figure, the way the references set headline numbers. */
+function PctFigure({ value, size = "lg" }: { value: number; size?: "lg" | "md" }) {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : "";
+  const [int, dec] = Math.abs(value * 100).toFixed(1).split(".");
+  return (
+    <span className={`figure ${size} ${tone(value)}`} aria-label={pctSigned(value)}>
+      {sign && <span>{sign}</span>}
+      <span>{int}</span>
+      <span className="dec">.{dec}%</span>
+    </span>
+  );
+}
+
+function LeaderCard({ r, rank }: { r: Row; rank: number }) {
+  return (
+    <a className={`card lead-card rise${rank === 1 ? " glow" : ""}`} href={href(`/bots/${r.baseKey}`, { tab: "performance" })} aria-label={`${r.displayName}, ranked ${rank} by Sharpe. Open its performance section.`}>
+      <span className="lead-top">
+        <span className={`rank r${rank}`} aria-hidden="true">{rank}</span>
+        <span className="lead-name">
+          {r.displayName}
+          <span className="lead-sub">{BARS_LABEL[r.config.timeframe] ?? r.config.timeframe} bars, {day(r.metrics.start)} to {day(r.metrics.end)}</span>
+        </span>
+      </span>
+      <Sparkline values={r.spark ?? []} width={300} height={60} label={`Backtest equity curve, ${pctSigned(r.metrics.total_return)} over the period`} />
+      <span className="lead-fig">
+        <PctFigure value={r.metrics.total_return} />
+        <span className="k" title={GLOSSARY.totalReturn}>Total return</span>
+      </span>
+      <span className="lead-stats">
+        <span title={GLOSSARY.sharpe}><span className="k">Sharpe</span><span className="v">{num(r.metrics.sharpe)}</span></span>
+        <span title={GLOSSARY.maxDrawdown}><span className="k">Max drop</span><span className="v down">{pct(r.metrics.max_drawdown)}</span></span>
+        <span title={GLOSSARY.trades}><span className="k">Trades</span><span className="v">{r.metrics.n_trades}</span></span>
+      </span>
+    </a>
+  );
+}
+
+const NOTES: { icon: typeof Clock; text: string }[] = [
+  { icon: Clock, text: "Orders fill on the next bar's open after a signal fires, never the same bar's close." },
+  { icon: Coins, text: "Every fill pays slippage plus a small per-share commission, the same as a live paper trade." },
+  { icon: CalendarBlank, text: "Year-by-year figures come from a walk-forward split: recent years are always out of sample." },
+  { icon: Shuffle, text: "Drawdown ranges come from reshuffling the same trades 5,000 times (Monte Carlo), not from new data." },
+  { icon: Warning, text: "The symbol universe is today's index members, so failed or removed companies are missing (survivorship bias)." },
+  { icon: Timer, text: "Intraday history is short: about 7 days of 1-minute bars and 59 days of 5-minute bars." },
+];
+
 export default function Research() {
   const qc = useQueryClient();
   const { data: strategies } = useStrategies();
-  const { data: backtests, error, isLoading } = useApi<Backtest[]>("/backtests?summary=true");
+  const { data: backtests, error, isLoading } = useBacktestSummary();
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "sharpe", dir: "desc" });
   const [runKey, setRunKey] = useState("all");
   const [years, setYears] = useState(5);
   const [running, setRunning] = useState<string | null>(null);
+  useTick(running ? 1000 : 60_000);
 
   const rows: Row[] = useMemo(() => {
     return (backtests ?? []).map((bt) => {
@@ -85,13 +135,26 @@ export default function Research() {
   const open = (r: Row) => navigate(`/bots/${r.baseKey}`, { tab: "performance" });
 
   const cols: Column<Row>[] = [
-    { key: "bot", header: <SortHeader label="Bot" active={sort.key === "bot"} dir={sort.dir} onClick={() => toggleSort("bot")} />, width: 240, render: (r) => <div className="cell-title" style={{ minWidth: 200 }}>{r.displayName}</div> },
-    { key: "bars", className: "nowrap", header: <SortHeader label="Bars" active={sort.key === "bars"} dir={sort.dir} onClick={() => toggleSort("bars")} />, render: (r) => BARS_LABEL[r.config.timeframe] ?? r.config.timeframe },
-    { key: "period", header: <SortHeader label="Period" active={sort.key === "period"} dir={sort.dir} onClick={() => toggleSort("period")} />, render: (r) => <span className="muted nowrap">{day(r.metrics.start)} – {day(r.metrics.end)}</span> },
+    {
+      key: "bot",
+      header: <SortHeader label="Bot" active={sort.key === "bot"} dir={sort.dir} onClick={() => toggleSort("bot")} />,
+      width: 300,
+      render: (r) => (
+        <span className="bot-cell">
+          <Sparkline values={r.spark ?? []} width={64} height={24} />
+          <span style={{ minWidth: 0 }}>
+            <span className="cell-title">{r.displayName}</span>
+            <span className="cell-sub">{r.isVariant ? "Parameter variant" : `${r.metrics.n_trades} trades`}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: "bars", className: "nowrap", header: <SortHeader label="Bars" active={sort.key === "bars"} dir={sort.dir} onClick={() => toggleSort("bars")} />, render: (r) => <span className="tag">{BARS_LABEL[r.config.timeframe] ?? r.config.timeframe}</span> },
+    { key: "period", header: <SortHeader label="Period" active={sort.key === "period"} dir={sort.dir} onClick={() => toggleSort("period")} />, render: (r) => <span className="muted nowrap">{day(r.metrics.start)} to {day(r.metrics.end)}</span> },
     { key: "trades", header: <SortHeader label="Trades" active={sort.key === "trades"} dir={sort.dir} onClick={() => toggleSort("trades")} />, info: "trades", align: "right", render: (r) => r.metrics.n_trades },
-    { key: "total_return", header: <SortHeader label="Total return" active={sort.key === "total_return"} dir={sort.dir} onClick={() => toggleSort("total_return")} />, info: "totalReturn", align: "right", render: (r) => <span className={tone(r.metrics.total_return)}>{pctSigned(r.metrics.total_return)}</span> },
+    { key: "total_return", header: <SortHeader label="Total return" active={sort.key === "total_return"} dir={sort.dir} onClick={() => toggleSort("total_return")} />, info: "totalReturn", align: "right", render: (r) => <DeltaPill pct={r.metrics.total_return} /> },
     { key: "cagr", header: <SortHeader label="CAGR" active={sort.key === "cagr"} dir={sort.dir} onClick={() => toggleSort("cagr")} />, info: "cagr", align: "right", render: (r) => <span className={tone(r.metrics.cagr)}>{pctSigned(r.metrics.cagr)}</span> },
-    { key: "sharpe", header: <SortHeader label="Sharpe" active={sort.key === "sharpe"} dir={sort.dir} onClick={() => toggleSort("sharpe")} />, info: "sharpe", align: "right", render: (r) => num(r.metrics.sharpe) },
+    { key: "sharpe", header: <SortHeader label="Sharpe" active={sort.key === "sharpe"} dir={sort.dir} onClick={() => toggleSort("sharpe")} />, info: "sharpe", align: "right", render: (r) => <b className="sharpe-cell">{num(r.metrics.sharpe)}</b> },
     { key: "max_drawdown", header: <SortHeader label="Max drop" active={sort.key === "max_drawdown"} dir={sort.dir} onClick={() => toggleSort("max_drawdown")} />, info: "maxDrawdown", align: "right", render: (r) => <span className="down">{pct(r.metrics.max_drawdown)}</span> },
     { key: "win_rate", header: <SortHeader label="Win rate" active={sort.key === "win_rate"} dir={sort.dir} onClick={() => toggleSort("win_rate")} />, info: "winRate", align: "right", render: (r) => pct(r.metrics.win_rate, 0) },
     { key: "profit_factor", header: <SortHeader label="Profit factor" active={sort.key === "profit_factor"} dir={sort.dir} onClick={() => toggleSort("profit_factor")} />, info: "profitFactor", align: "right", render: (r) => num(r.metrics.profit_factor) },
@@ -101,6 +164,11 @@ export default function Research() {
 
   const mainRows = sorted.filter((r) => !r.isVariant);
   const variantRows = sorted.filter((r) => r.isVariant);
+  // Only tests with enough evidence can lead: daily bars over years and 30+ trades. A few weeks of intraday
+  // data can produce a spectacular Sharpe from luck alone.
+  const MIN_TRADES = 30;
+  const leaders = [...rows.filter((r) => !r.isVariant && r.config.timeframe === "daily" && r.metrics.n_trades >= MIN_TRADES)]
+    .sort((a, b) => b.metrics.sharpe - a.metrics.sharpe).slice(0, 3);
 
   const maxAbsSharpe = Math.max(1, ...rows.map((r) => Math.abs(r.metrics.sharpe)));
   const sharpeRanked = [...rows].sort((a, b) => b.metrics.sharpe - a.metrics.sharpe);
@@ -111,7 +179,7 @@ export default function Research() {
     try {
       await api.post("/backtests/run", { strategy: runKey, years });
       toast("Backtest run finished. Results are updated below.");
-      qc.invalidateQueries({ queryKey: ["/backtests?summary=true"] });
+      qc.invalidateQueries({ queryKey: [BACKTESTS_KEY] });
     } catch (e) {
       toastError(e);
     } finally {
@@ -123,18 +191,47 @@ export default function Research() {
 
   return (
     <div className="page">
-      <p className="prose">
-        Backtests replay each bot's own rules over past prices, with slippage and commission subtracted from every
-        fill. They are a sanity check on the idea, not a forecast of future returns, and the symbol universe is
-        today's index members, so companies that were removed or went bankrupt along the way are missing
-        (survivorship bias).
-      </p>
+      <div className="page-head rise">
+        <div>
+          <h1>Research</h1>
+          <p>
+            Backtests replay each bot's own rules over past prices, with slippage and commission subtracted from every fill. They are a
+            sanity check on the idea, not a forecast of future returns, and the symbol universe is today's index members, so companies
+            that were removed or went bankrupt along the way are missing (survivorship bias).
+          </p>
+        </div>
+        {rows.length > 0 && <span className="chip">{mainRows.length} bots, {variantRows.length} variants tested</span>}
+      </div>
 
-      <Panel title="Backtest comparison" sub="Click a row to open that bot's performance tab" flush>
+      <section aria-label="Top bots by Sharpe" className="rise">
+        {isLoading ? (
+          <div className="lead-grid">
+            {[0, 1, 2].map((i) => <div key={i} className="card lead-card"><Skeleton rows={4} height={18} /></div>)}
+          </div>
+        ) : error ? (
+          <ErrorBox error={error} what="backtests" />
+        ) : leaders.length === 0 ? (
+          <Card title="Leaderboard" sub="The three bots with the best return per unit of risk">
+            <Empty title="No backtests yet">Run a backtest below and the best three bots will appear here.</Empty>
+          </Card>
+        ) : (
+          <>
+            <div className="lead-grid">
+              {leaders.map((r, i) => <LeaderCard key={r.rowKey} r={r} rank={i + 1} />)}
+            </div>
+            <p className="meter-note" style={{ padding: "0 4px" }}>
+              Ranked by Sharpe among bots tested on years of daily bars with at least {MIN_TRADES} trades. Intraday tests cover only a few
+              weeks, so a high Sharpe there can be luck; compare them in the table below instead.
+            </p>
+          </>
+        )}
+      </section>
+
+      <Card title="Backtest comparison" sub="Click a row to open that bot's performance section. Click a heading to sort." flush className="rise">
         {isLoading ? (
           <Skeleton rows={6} />
         ) : error ? (
-          <ErrorBox error={error} what="backtests" />
+          <div style={{ padding: "6px 22px 14px" }}><ErrorBox error={error} what="backtests" /></div>
         ) : (
           <DataTable
             label="Backtest comparison"
@@ -149,84 +246,86 @@ export default function Research() {
             empty={<Empty title="No backtests yet">Run a backtest below to see how a bot would have done historically.</Empty>}
           />
         )}
-      </Panel>
+      </Card>
 
-      <Panel title="Sharpe ranking" sub="Return per unit of risk, highest first" info="sharpe">
-        {isLoading ? (
-          <Skeleton rows={4} />
-        ) : sharpeRanked.length === 0 ? (
-          <Empty title="No backtests yet">Once a backtest has run, its Sharpe ratio will show up here.</Empty>
-        ) : (
-          <div className="sharpe-list">
-            {sharpeRanked.map((r) => {
-              const v = r.metrics.sharpe;
-              const posPct = v > 0 ? (Math.abs(v) / maxAbsSharpe) * 100 : 0;
-              const negPct = v < 0 ? (Math.abs(v) / maxAbsSharpe) * 100 : 0;
-              return (
-                <div className="sharpe-row" key={r.rowKey}>
-                  <span className="name" title={r.displayName}>{r.displayName}</span>
-                  <div className="sharpe-track">
-                    <div className="sharpe-neg"><div className={`sharpe-bar ${tone(v) || "up"}`} style={{ width: `${negPct}%`, background: "var(--down)" }} hidden={v >= 0} /></div>
-                    <div className="sharpe-zero" />
-                    <div className="sharpe-pos"><div className={`sharpe-bar ${tone(v) || "up"}`} style={{ width: `${posPct}%` }} hidden={v < 0} /></div>
-                  </div>
-                  <span className="val">{num(v)}</span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Panel>
+      <div className="bento">
+        <Card title="Sharpe ranking" sub="Return per unit of risk, highest first. Above 1 is good for a single strategy." info="sharpe" className="span-7 rise">
+          {isLoading ? (
+            <Skeleton rows={4} />
+          ) : sharpeRanked.length === 0 ? (
+            <Empty title="No backtests yet">Once a backtest has run, its Sharpe ratio will show up here.</Empty>
+          ) : (
+            <div className="sharpe-list">
+              {sharpeRanked.map((r, i) => {
+                const v = r.metrics.sharpe;
+                const w = (Math.abs(v) / maxAbsSharpe) * 100;
+                return (
+                  <a className="sharpe-row" key={r.rowKey} href={href(`/bots/${r.baseKey}`, { tab: "performance" })} aria-label={`${r.displayName}: Sharpe ${num(v)}`}>
+                    <span className="pos">{i + 1}</span>
+                    <span className="name" title={r.displayName}>{r.displayName}</span>
+                    <span className="sharpe-track" aria-hidden="true">
+                      <span className="side neg">{v < 0 && <span className="bar down" style={{ width: `${w}%` }} />}</span>
+                      <span className="zero" />
+                      <span className="side pos">{v > 0 && <span className="bar up" style={{ width: `${w}%` }} />}</span>
+                    </span>
+                    <span className={`val ${tone(v)}`}>{num(v)}</span>
+                  </a>
+                );
+              })}
+            </div>
+          )}
+        </Card>
 
-      <Panel title="Run a backtest" sub="Replays history through a bot's current settings">
-        <div className="run-row">
-          <label className="run-field">
-            Bot
-            <select className="input" value={runKey} onChange={(e) => setRunKey(e.target.value)} aria-label="Bot to backtest" disabled={!!running}>
-              <option value="all">All bots</option>
-              {strategies?.map((st) => <option key={st.key} value={st.key}>{st.name}</option>)}
-            </select>
-          </label>
-          <label className="run-field">
-            Years of history
-            <input
-              className="input num"
-              type="number"
-              min={1}
-              max={15}
-              value={years}
-              disabled={!!running}
-              onChange={(e) => setYears(Math.min(15, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
-              aria-label="Years of history"
-            />
-          </label>
-          <Button variant="primary" loading={!!running} disabled={!!running} onClick={runBacktest}>Run backtest</Button>
+        <div className="span-5 stack">
+          <Card title="Run a backtest" sub="Replays history through a bot's current settings" className="rise">
+            <div className="run-form">
+              <label className="run-field">
+                <span>Bot</span>
+                <select className="input" value={runKey} onChange={(e) => setRunKey(e.target.value)} aria-label="Bot to backtest" disabled={!!running}>
+                  <option value="all">All bots</option>
+                  {strategies?.map((st) => <option key={st.key} value={st.key}>{st.name}</option>)}
+                </select>
+              </label>
+              <label className="run-field years">
+                <span>Years of history</span>
+                <input
+                  className="input num"
+                  type="number"
+                  min={1}
+                  max={15}
+                  value={years}
+                  disabled={!!running}
+                  onChange={(e) => setYears(Math.min(15, Math.max(1, Math.round(Number(e.target.value)) || 1)))}
+                  aria-label="Years of history"
+                />
+              </label>
+              <button type="button" className="btn primary cta" onClick={runBacktest} disabled={!!running} aria-busy={!!running || undefined}>
+                {running ? "Running" : "Run backtest"}
+                <span className="cta-ico">{running ? <CircleNotch size={16} className="spin" /> : <Play size={14} weight="fill" />}</span>
+              </button>
+            </div>
+            {running ? (
+              <p className="run-status" role="status">
+                <CircleNotch size={14} className="spin" />
+                <span>Started at {clockTime(running)}, running for {duration(elapsed)} so far. Daily bots take about a minute each; running every bot together can take 15 minutes or more.</span>
+              </p>
+            ) : (
+              <p className="run-note">
+                A single daily bot takes about a minute to backtest. Running all bots replays every one of them in turn and can take 15 minutes or
+                longer, since each replays years of history bar by bar with slippage and commission. The request stays open until the run finishes.
+              </p>
+            )}
+          </Card>
+
+          <Card title="How to read these numbers" className="rise">
+            <ul className="notes">
+              {NOTES.map((n) => (
+                <li key={n.text}><span className="note-ico" aria-hidden="true"><n.icon size={16} weight="light" /></span><span>{n.text}</span></li>
+              ))}
+            </ul>
+          </Card>
         </div>
-        {running ? (
-          <p className="run-status">
-            <CircleNotch size={14} className="spin" />
-            Started at {clockTime(running)}, running for {duration(elapsed)} so far. Daily bots take about a minute
-            each; running every bot together can take 15 minutes or more.
-          </p>
-        ) : (
-          <p className="meter-note">
-            A single daily bot takes about a minute to backtest. Running "all bots" replays every one of them in turn
-            and can take 15 minutes or longer, since each replays years of history bar by bar with slippage and
-            commission. The request stays open until the run finishes.
-          </p>
-        )}
-      </Panel>
-
-      <Panel title="How to read these numbers">
-        <ul className="explain-list">
-          <li>Orders fill on the next bar's open after a signal fires, never the same bar's close.</li>
-          <li>Every fill pays slippage plus a small per-share commission, the same as a live paper trade.</li>
-          <li>Year-by-year figures come from a walk-forward split: recent years are always out of sample.</li>
-          <li>Drawdown ranges come from reshuffling the same trades 5,000 times (Monte Carlo), not from new data.</li>
-          <li>The symbol universe is today's index members, so failed or removed companies are missing (survivorship bias).</li>
-          <li>Intraday history is short: about 7 days of 1-minute bars and 59 days of 5-minute bars.</li>
-        </ul>
-      </Panel>
+      </div>
     </div>
   );
 }

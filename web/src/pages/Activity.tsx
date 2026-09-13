@@ -6,10 +6,11 @@ import { useLive } from "../lib/live";
 import { agentLabel, useStrategies } from "../lib/hooks";
 import { setQuery, useRoute } from "../lib/router";
 import type { AgentStatus, LogLine, Signal, Trade } from "../lib/types";
-import { duration, localDateTime, moneySigned, num, parseTs, pct, pctSigned, price, tone } from "../lib/format";
+import { duration, isNum, localDateTime, moneySigned, num, parseTs, price, tone } from "../lib/format";
 import { DataTable, type Column } from "../components/DataTable";
 import { LogList } from "../components/LogList";
-import { Empty, ErrorBox, Panel, Segmented, Skeleton, Stat, Switch, Tabs } from "../components/ui";
+import { Empty, ErrorBox, InfoTip, Segmented, Skeleton, Switch } from "../components/ui";
+import { Card, DeltaPill, Figure, SymbolCell } from "../components/visual";
 
 type Tab = "log" | "trades" | "orders" | "signals";
 type Level = "" | "WARNING" | "ERROR";
@@ -32,6 +33,13 @@ function cap(s: string): string {
   return s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ") : s;
 }
 
+const TAB_WORDS: Record<Tab, string> = {
+  log: "Every line the agents wrote, newest first. Filter by agent or level, or search the messages.",
+  trades: "Closed trades with entry, exit and the money made or lost. Open positions live on the Overview.",
+  orders: "Every order sent to the broker, with its status and fill price.",
+  signals: "Setups the bots found. Taken signals became orders; the rest show why they were skipped.",
+};
+
 export default function Activity() {
   const route = useRoute();
   const tab = (route.query.get("tab") as Tab) || "log";
@@ -40,24 +48,44 @@ export default function Activity() {
 
   return (
     <div className="page">
-      <Panel flush>
-        <Tabs<Tab>
+      <div className="page-head rise">
+        <div>
+          <h1>Activity</h1>
+          <p>{TAB_WORDS[tab] ?? TAB_WORDS.log}</p>
+        </div>
+        <Segmented<Tab>
           label="Activity view"
           value={tab}
           onChange={(v) => setQuery("tab", v)}
-          tabs={[
+          options={[
             { id: "log", label: "Log" },
             { id: "trades", label: "Trades" },
             { id: "orders", label: "Orders" },
             { id: "signals", label: "Signals" },
           ]}
         />
-        {tab === "log" && <LogTab agents={live?.status.agents ?? []} strategies={strategies} />}
-        {tab === "trades" && <TradesTab strategies={strategies} />}
-        {tab === "orders" && <OrdersTab strategies={strategies} />}
-        {tab === "signals" && <SignalsTab strategies={strategies} />}
-      </Panel>
+      </div>
+      {tab === "log" && <LogTab agents={live?.status.agents ?? []} strategies={strategies} />}
+      {tab === "trades" && <TradesTab strategies={strategies} />}
+      {tab === "orders" && <OrdersTab strategies={strategies} />}
+      {tab === "signals" && <SignalsTab strategies={strategies} />}
     </div>
+  );
+}
+
+function BotSelect({ value, onChange, strategies, label = "Bot" }: { value: string; onChange: (v: string) => void; strategies?: Strategy[]; label?: string }) {
+  return (
+    <label className="act-field">
+      <span>{label}</span>
+      <select className="input" aria-label={`Filter by ${label.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">All bots</option>
+        {strategies?.map((s) => (
+          <option key={s.key} value={s.key}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -75,41 +103,58 @@ function LogTab({ agents, strategies }: { agents: AgentStatus[]; strategies?: St
 
   return (
     <>
-      <div className="activity-filters">
-        <select className="input" aria-label="Filter by agent" value={agent} onChange={(e) => setAgent(e.target.value)}>
-          <option value="">All agents</option>
-          {agents.map((a) => (
-            <option key={a.name} value={a.name}>
-              {agentLabel(a.name, strategies)}
-            </option>
-          ))}
-        </select>
-        <Segmented<Level>
-          label="Filter by level"
-          value={level}
-          onChange={setLevel}
-          options={[{ id: "", label: "All" }, { id: "WARNING", label: "Warnings" }, { id: "ERROR", label: "Errors" }]}
-        />
-        <div className="search">
-          <MagnifyingGlass size={14} />
-          <input className="input" aria-label="Search log messages" placeholder="Search messages" value={q} onChange={(e) => setQ(e.target.value)} />
+      <Card className="rise">
+        <div className="act-bar">
+          <label className="act-field">
+            <span>Agent</span>
+            <select className="input" aria-label="Filter by agent" value={agent} onChange={(e) => setAgent(e.target.value)}>
+              <option value="">All agents</option>
+              {agents.map((a) => (
+                <option key={a.name} value={a.name}>
+                  {agentLabel(a.name, strategies)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Segmented<Level>
+            label="Filter by level"
+            value={level}
+            onChange={setLevel}
+            options={[{ id: "", label: "All" }, { id: "WARNING", label: "Warnings" }, { id: "ERROR", label: "Errors" }]}
+          />
+          <div className="search">
+            <MagnifyingGlass size={14} />
+            <input className="input" aria-label="Search log messages" placeholder="Search messages" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          <div className="act-follow">
+            <Switch checked={follow} onChange={setFollow} label="Follow live logs" />
+            <span>Follow live</span>
+            <span className={`dot ${follow ? "running" : ""}`} aria-hidden="true" />
+          </div>
+          <span className="act-count" aria-live="polite">{isLoading ? "Loading…" : `Showing ${filtered.length} line${filtered.length === 1 ? "" : "s"}`}</span>
         </div>
-        <div className="follow-live">
-          <Switch checked={follow} onChange={setFollow} label="Follow live logs" />
-          <span>Follow live</span>
-        </div>
-      </div>
-      <div className="activity-count">{isLoading ? "Loading…" : `Showing ${filtered.length} line${filtered.length === 1 ? "" : "s"}`}</div>
-      {error ? (
-        <div style={{ padding: "0 16px 16px" }}>
-          <ErrorBox error={error} what="the log" />
-        </div>
-      ) : isLoading ? (
-        <Skeleton rows={8} />
-      ) : (
-        <LogList lines={filtered} strategies={strategies} />
-      )}
+      </Card>
+      <Card title="Log feed" sub={follow ? "Refreshes every 5 seconds" : "Paused; turn on Follow live to refresh"} flush className="rise">
+        {error ? (
+          <div className="act-msg">
+            <ErrorBox error={error} what="the log" />
+          </div>
+        ) : isLoading ? (
+          <Skeleton rows={8} />
+        ) : (
+          <LogList lines={filtered} strategies={strategies} empty={q || agent || level ? "No lines match these filters." : undefined} />
+        )}
+      </Card>
     </>
+  );
+}
+
+function StatTile({ label, info, value, tone: t, children }: { label: string; info?: string; value?: number | null; tone?: "up" | "down" | ""; children?: React.ReactNode }) {
+  return (
+    <div className={`inset act-tile ${t ?? ""}`}>
+      <span className="k">{label}{info && <InfoTip term={info} label={label} />}</span>
+      {children ?? <Figure value={value} size="md" signed />}
+    </div>
   );
 }
 
@@ -131,7 +176,7 @@ function TradesTab({ strategies }: { strategies?: Strategy[] }) {
 
   const cols: Column<Trade>[] = [
     { key: "closed", header: "Closed", render: (t) => <span className="muted nowrap">{localDateTime(t.closed)}</span> },
-    { key: "sym", header: "Symbol", render: (t) => <span className="sym">{t.symbol}</span> },
+    { key: "sym", header: "Symbol", render: (t) => <SymbolCell symbol={t.symbol} sub={`Opened ${localDateTime(t.opened)}`} /> },
     { key: "bot", header: "Bot", render: (t) => <span className="muted">{agentLabel(t.strategy, strategies)}</span> },
     { key: "qty", header: "Shares", align: "right", render: (t) => t.qty },
     { key: "entry", header: "Entry", align: "right", render: (t) => price(t.avg_price) },
@@ -139,14 +184,15 @@ function TradesTab({ strategies }: { strategies?: Strategy[] }) {
     {
       key: "pnl",
       header: "Profit or loss",
+      info: "realized",
       align: "right",
       render: (t) => (
-        <span className={tone(t.realized_pnl)}>
-          {moneySigned(t.realized_pnl)} <span className="faint">{pctSigned(t.pnl_pct)}</span>
+        <span className="nowrap">
+          <span className={tone(t.realized_pnl)}>{moneySigned(t.realized_pnl, 2)}</span> <DeltaPill pct={t.pnl_pct} />
         </span>
       ),
     },
-    { key: "reason", header: "Exit reason", render: (t) => t.exit_reason ?? "–" },
+    { key: "reason", header: "Exit reason", render: (t) => (t.exit_reason ? <span className="chip">{cap(t.exit_reason)}</span> : "–") },
     {
       key: "held",
       header: "Held for",
@@ -161,70 +207,80 @@ function TradesTab({ strategies }: { strategies?: Strategy[] }) {
 
   return (
     <>
-      <div className="activity-filters">
-        <select className="input" aria-label="Filter by bot" value={bot} onChange={(e) => setBot(e.target.value)}>
-          <option value="">All bots</option>
-          {strategies?.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="activity-stats">
-        <div className="stat-strip">
-          <Stat label="Closed trades" value={summary.n} />
-          <Stat label="Win rate" info="winRate" value={pct(summary.winRate, 0)} />
-          <Stat label="Total realized" info="realized" value={moneySigned(summary.total)} tone={tone(summary.total)} />
-          <Stat label="Best trade" value={moneySigned(summary.best)} tone={tone(summary.best)} />
-          <Stat label="Worst trade" value={moneySigned(summary.worst)} tone={tone(summary.worst)} />
+      <Card title="Summary" sub="Closed trades only" className="rise" actions={<BotSelect value={bot} onChange={setBot} strategies={strategies} />}>
+        <div className="act-tiles">
+          <StatTile label="Closed trades"><Figure value={summary.n} size="md" currency="" decimals={0} /></StatTile>
+          <StatTile label="Win rate" info="winRate">
+            {isNum(summary.winRate) ? (
+              <span className="figure md">{(summary.winRate * 100).toFixed(0)}<span className="dec">%</span></span>
+            ) : (
+              <span className="figure md">–</span>
+            )}
+          </StatTile>
+          <StatTile label="Total realized" info="realized" value={summary.total} tone={tone(summary.total)} />
+          <StatTile label="Best trade" value={summary.best} tone={tone(summary.best)} />
+          <StatTile label="Worst trade" value={summary.worst} tone={tone(summary.worst)} />
         </div>
-      </div>
-      {error ? (
-        <div style={{ padding: "0 16px 16px" }}>
-          <ErrorBox error={error} what="trades" />
-        </div>
-      ) : isLoading ? (
-        <Skeleton rows={8} />
-      ) : (
-        <DataTable
-          label="Closed trades"
-          columns={cols}
-          rows={closed}
-          rowKey={(t, i) => `${t.strategy}-${t.symbol}-${t.closed}-${i}`}
-          empty={<Empty title="No closed trades yet">Trades appear here once a bot exits a position, with its entry, exit and profit or loss.</Empty>}
-        />
-      )}
+      </Card>
+      <Card title="Closed trades" flush className="rise">
+        {error ? (
+          <div className="act-msg">
+            <ErrorBox error={error} what="trades" />
+          </div>
+        ) : isLoading ? (
+          <Skeleton rows={8} />
+        ) : (
+          <DataTable
+            label="Closed trades"
+            columns={cols}
+            rows={closed}
+            rowKey={(t, i) => `${t.strategy}-${t.symbol}-${t.closed}-${i}`}
+            empty={<Empty title="No closed trades yet">Trades appear here once a bot exits a position, with its entry, exit and profit or loss.</Empty>}
+          />
+        )}
+      </Card>
     </>
   );
+}
+
+function statusTone(status: string): string {
+  const s = status.toLowerCase();
+  if (s.includes("fill")) return "good";
+  if (s.includes("reject") || s.includes("cancel") || s.includes("expire") || s.includes("error")) return "bad";
+  if (s.includes("pending") || s.includes("submit") || s.includes("open") || s.includes("new")) return "accent";
+  return "";
 }
 
 function OrdersTab({ strategies }: { strategies?: Strategy[] }) {
   const { data: orders, isLoading, error } = useApi<OrderRow[]>("/orders?n=300");
   const cols: Column<OrderRow>[] = [
     { key: "created", header: "Created", render: (o) => <span className="muted nowrap">{localDateTime(o.created)}</span> },
-    { key: "sym", header: "Symbol", render: (o) => <span className="sym">{o.symbol}</span> },
+    { key: "sym", header: "Symbol", render: (o) => <SymbolCell symbol={o.symbol} sub={o.order_type ? `${cap(o.order_type)} order` : undefined} /> },
     { key: "bot", header: "Bot", render: (o) => (o.strategy ? <span className="muted">{agentLabel(o.strategy, strategies)}</span> : "–") },
     { key: "side", header: "Side", render: (o) => <span className={o.side === "buy" ? "up" : "down"}>{cap(o.side)}</span> },
     { key: "qty", header: "Shares", align: "right", render: (o) => o.qty },
     { key: "type", header: "Order type", render: (o) => (o.order_type ? cap(o.order_type) : "–") },
-    { key: "status", header: "Status", render: (o) => <span className="chip">{cap(o.status)}</span> },
+    { key: "status", header: "Status", render: (o) => <span className={`chip ${statusTone(o.status)}`}>{cap(o.status)}</span> },
     { key: "fill", header: "Fill price", align: "right", render: (o) => (o.filled_price != null ? price(o.filled_price) : "–") },
   ];
-  return error ? (
-    <div style={{ padding: 16 }}>
-      <ErrorBox error={error} what="orders" />
-    </div>
-  ) : isLoading ? (
-    <Skeleton rows={6} />
-  ) : (
-    <DataTable
-      label="Orders"
-      columns={cols}
-      rows={orders ?? []}
-      rowKey={(o) => String(o.id)}
-      empty={<Empty title="No orders yet">Orders appear when a bot's signal passes the risk checks.</Empty>}
-    />
+  return (
+    <Card title="Orders" sub="Newest first" flush className="rise">
+      {error ? (
+        <div className="act-msg">
+          <ErrorBox error={error} what="orders" />
+        </div>
+      ) : isLoading ? (
+        <Skeleton rows={6} />
+      ) : (
+        <DataTable
+          label="Orders"
+          columns={cols}
+          rows={orders ?? []}
+          rowKey={(o) => String(o.id)}
+          empty={<Empty title="No orders yet">Orders appear when a bot's signal passes the risk checks.</Empty>}
+        />
+      )}
+    </Card>
   );
 }
 
@@ -233,8 +289,8 @@ function SignalsTab({ strategies }: { strategies?: Strategy[] }) {
   const { data: signals, isLoading, error } = useApi<Signal[]>(`/signals?n=300${bot ? `&strategy=${bot}` : ""}`);
   const cols: Column<Signal>[] = [
     { key: "t", header: "Time", render: (s) => <span className="muted nowrap">{localDateTime(s.ts)}</span> },
+    { key: "sym", header: "Symbol", render: (s) => <SymbolCell symbol={s.symbol} sub={cap(s.side)} /> },
     { key: "bot", header: "Bot", render: (s) => <span className="muted">{agentLabel(s.strategy, strategies)}</span> },
-    { key: "sym", header: "Symbol", render: (s) => <span className="sym">{s.symbol}</span> },
     { key: "entry", header: "Entry", align: "right", render: (s) => price(s.entry) },
     { key: "stop", header: "Stop", align: "right", render: (s) => <span className="down">{price(s.stop)}</span> },
     { key: "target", header: "Target", align: "right", render: (s) => (s.target ? <span className="up">{price(s.target)}</span> : "–") },
@@ -247,19 +303,9 @@ function SignalsTab({ strategies }: { strategies?: Strategy[] }) {
     },
   ];
   return (
-    <>
-      <div className="activity-filters">
-        <select className="input" aria-label="Filter by bot" value={bot} onChange={(e) => setBot(e.target.value)}>
-          <option value="">All bots</option>
-          {strategies?.map((s) => (
-            <option key={s.key} value={s.key}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </div>
+    <Card title="Signals" sub="Newest first" flush className="rise" actions={<BotSelect value={bot} onChange={setBot} strategies={strategies} />}>
       {error ? (
-        <div style={{ padding: "0 16px 16px" }}>
+        <div className="act-msg">
           <ErrorBox error={error} what="signals" />
         </div>
       ) : isLoading ? (
@@ -273,6 +319,6 @@ function SignalsTab({ strategies }: { strategies?: Strategy[] }) {
           empty={<Empty title="No signals yet">A signal appears when all of a bot's buy rules are true for a stock.</Empty>}
         />
       )}
-    </>
+    </Card>
   );
 }

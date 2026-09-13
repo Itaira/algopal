@@ -7,25 +7,30 @@ WebSocket pushes the `/api/status` payload every 3 s; other views poll through R
 
 Design spec: [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md).
 
-## Visual system ("Graphite")
+## Visual system ("Nightglass", v4, 2026-09-13)
 
-Dark graphite grounds with one faint cool tint, one amber accent (`#f0993e`) for actions, selection and
-focus only, TradingView candle colors (`#26a69a` / `#ef5350`), Geist for UI and Geist Mono for tickers,
-parameter values and log lines, tabular figures for numbers. Tokens live in `web/src/styles/tokens.css`;
-nothing else hardcodes colors except the chart canvas constants in `CandleChart.tsx`. Every metric and
-control has an explanation behind an (i) tip from `web/src/lib/glossary.ts`.
+Replaced the v3 "Graphite" look (hairline panels, underline tabs) after the user found it plain. Contract:
+[superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md).
+Near-black ground with fixed ambient glows and grain, top-lit glass cards (22 px radius; hero cards in a
+double bezel), a floating pill navigation island with a round kill-switch button, a bottom dock on phones.
+One accent (`#5b7ff2`) for actions, selection and focus; mint `#3ecf8e` gains and coral `#ff5d73` losses,
+also used for candles; chart series in a fixed order validated with the dataviz palette checker. Onest for UI
+and big light-weight figures, Geist Mono for tickers, parameter values and logs. New primitives in
+`web/src/components/visual.tsx`: Card, Figure, DeltaPill, SymbolTile/SymbolCell (ticker tiles instead of
+logos), Sparkline, ArcGauge, LegendDot. No underline tabs: pill segmented controls, and on the bot page a
+sticky pill section nav with scroll-spy over one scrolling page (`?tab=` deep links scroll to a section).
 
 ## Pages
 
 | Page | Route | What it shows |
 |---|---|---|
-| Overview | `#/` | Account strip, equity curve, guard-rail meters (drawdown ladder, loss today), "How a trade happens" pipeline with live status per stage, bots table, open positions, latest activity |
-| Bots | `#/bots` | Swing bots, intraday bots and support agents with a one-line summary, evidence, state, capital, trades, win rate, P&L |
-| Bot page | `#/bots/:key?tab=` | Header with Run now / Pause / Enable and capital. Tabs: **How it works** (rulebook with live parameter values as clickable chips, risk, why it works, when it struggles, live stats, positions, schedule), **Chart** (symbols the bot monitors, candles with the bot's own indicators, its trade markers, stop/target lines, RSI pane where relevant), **Settings** (every parameter with explanation, default, range, per-row reset, sticky save bar; **Optimize** panel), **Performance** (latest backtest, walk-forward years, Monte Carlo drawdowns, live closed trades), **Log** (signals with outcome, bot log). Support agents get a description, status and log |
+| Overview | `#/` | Bento: hero account card (large balance, today's change, one-sentence headline insight, range pills, equity area chart with tooltip), capital-at-work arc gauge, guard-rail meters, scrolling strip of bot cards with backtest sparklines, the five-step trade pipeline, open positions, latest activity |
+| Bots | `#/bots` | Grid of bot data cards (summary, evidence, backtest sparkline, return, Sharpe, max drop, live trades, win rate, P&L, capital) for swing and intraday bots; support agents as a list |
+| Bot page | `#/bots/:key?tab=` | Hero card with metric tiles and controls (Run now / Pause / Enable / capital), then sections on one page with a sticky pill nav: **Rules** (rulebook with live parameter values as clickable chips, risk, why it works, when it struggles, live stats, positions, schedule), **Chart** (symbols the bot monitors, candles with the bot's own indicators, its trade markers, stop/target lines, RSI pane where relevant), **Settings** (every parameter with explanation, default, range, per-row reset, sticky save bar; **Optimize** panel), **Performance** (latest backtest, walk-forward years, Monte Carlo drawdowns, live closed trades), **Log** (signals with outcome, bot log). Support agents get a description, status and log |
 | Charts | `#/charts?symbol=&iv=` | TradingView-style: watchlist / stocks in play / positions rail with symbol search, chart with indicator toggles (SMA 20/50/200, VWAP, Bollinger, RSI), side panel with position, signals, news and sentiment, volatility forecast |
 | Activity | `#/activity?tab=` | Log (agent, level, search, follow live), trades with summary, orders, signals |
-| Risk | `#/risk` | Profile presets with a comparison table, limit editor with live context and validation, circuit-breaker ladder, intraday limits, capital allocation bar and editor (warns above 100%) |
-| Research | `#/research` | Sortable backtest comparison (variants grouped), Sharpe ranking, run backtests, method notes |
+| Risk | `#/risk` | Three preset cards plus a full comparison, limit editor with live context and validation, circuit-breaker ladder, intraday limits, capital allocation bar and editor (warns above 100%) |
+| Research | `#/research` | Top-3 leaderboard (daily bots with 30+ trades only, so short intraday tests cannot lead on luck), sortable comparison with sparklines, Sharpe ranking, run backtests, method notes |
 
 The kill switch sits in the top bar on every page and opens a confirmation dialog: halt and close all, or
 halt and keep positions. The top bar also shows the market clock, regime, breaker state, equity, today's
@@ -73,7 +78,7 @@ a time; the latest result per bot is saved in the settings table.
 | POST | /api/kill?flatten=true · POST /api/resume | kill switch |
 | GET | /api/watchlist, /news, /sentiment/{symbol}, /forecast/{symbol}, /bars/{symbol}?interval=1d\|5m\|1m | research/data |
 | GET | /api/intraday | fast layer: stocks in play, per-agent day stats, stream health |
-| GET | /api/backtests?summary=true · /api/backtests/{name} · POST /api/backtests/run | backtests |
+| GET | /api/backtests?summary=true (with a 48-point `spark`) · /api/backtests/{name} · POST /api/backtests/run | backtests |
 | GET | /api/health | stale-agent and broker check |
 | WS | /ws | pushes the /api/status payload every 3 s |
 
@@ -84,7 +89,7 @@ web/src/
   main.tsx, App.tsx          entry, hash router switch, error boundary, lazy pages
   lib/                       types, api (React Query), live (WebSocket store), format, router, glossary,
                              indicators (SMA/EMA/BB/Keltner/Donchian/VWAP/RSI), params (value formatting)
-  components/                Shell (rail + top bar), ui primitives, DataTable, CandleChart, EquityChart,
+  components/                Shell (island nav + dock), visual (Card, Figure, DeltaPill, SymbolTile, Sparkline, ArcGauge), ui primitives, DataTable, CandleChart, EquityChart,
                              LogList, PositionsTable, Meter, KillDialog, toast, ErrorBoundary
   pages/                     Overview, Bots, bot/* (BotPage, BotChart, Settings, Optimize, Performance,
                              BotLog), Charts, Activity, Risk, Research

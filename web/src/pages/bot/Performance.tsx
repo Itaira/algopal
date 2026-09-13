@@ -1,17 +1,34 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Play } from "@phosphor-icons/react";
+import "../../styles/bot.css";
 import { api, ApiError, useApi } from "../../lib/api";
+import { useStats } from "../../lib/hooks";
 import type { Backtest, StrategyDetail, Trade } from "../../lib/types";
 import { day, localDateTime, money, moneySigned, num, parseTs, pct, pctSigned, tone } from "../../lib/format";
-import { Button, Empty, InfoTip, Panel, Skeleton, Stat } from "../../components/ui";
+import { Button, Empty, ErrorBox, InfoTip, Skeleton } from "../../components/ui";
+import { Card, DeltaPill, SymbolCell } from "../../components/visual";
 import { DataTable, type Column } from "../../components/DataTable";
 import { EquityChart } from "../../components/EquityChart";
 import { toast, toastError } from "../../components/toast";
 
+/** Inset metric tile: small label, big light numeral, optional sub-line. Used by the hero and the performance section. */
+export function MetricTile({ label, value, sub, tone: t, info, text }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "up" | "down" | ""; info?: string; text?: ReactNode }) {
+  return (
+    <div className="mt">
+      <span className="k">{label}{(info || text) && <InfoTip term={info} text={text} label={label} />}</span>
+      <span className={`v ${t ?? ""}`}>{value}</span>
+      {sub !== undefined && <span className="s">{sub}</span>}
+    </div>
+  );
+}
+
 export function Performance({ bot }: { bot: StrategyDetail }) {
   const qc = useQueryClient();
   const { data: bt, error, isLoading } = useApi<Backtest>(`/backtests/${bot.key}`, { retry: false });
-  const { data: trades } = useApi<Trade[]>(`/trades?strategy=${bot.key}&n=200`, { refetchInterval: 30_000 });
+  const { data: trades, error: tradesError, isLoading: tradesLoading } = useApi<Trade[]>(`/trades?strategy=${bot.key}&n=200`, { refetchInterval: 30_000 });
+  const { data: stats } = useStats();
+  const st = stats?.[bot.key];
   const [running, setRunning] = useState(false);
   const points = useMemo(() => (bt?.equity ?? []).map(([t, v]) => ({ time: Math.floor((parseTs(t.length <= 10 ? `${t}T00:00:00Z` : t)?.getTime() ?? 0) / 1000), value: v })), [bt]);
   const missing = error instanceof ApiError && error.status === 404;
@@ -23,6 +40,7 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
       await api.post("/backtests/run", { strategy: bot.key, years: 5 });
       toast("Backtest finished");
       qc.invalidateQueries({ queryKey: [`/backtests/${bot.key}`] });
+      qc.invalidateQueries({ queryKey: ["/backtests?summary=true"] });
     } catch (e) {
       toastError(e);
     } finally {
@@ -32,72 +50,92 @@ export function Performance({ bot }: { bot: StrategyDetail }) {
 
   const m = bt?.metrics;
   const tradeCols: Column<Trade>[] = [
-    { key: "sym", header: "Symbol", render: (t) => <span className="sym">{t.symbol}</span> },
+    { key: "sym", header: "Symbol", render: (t) => <SymbolCell symbol={t.symbol} sub={`${t.qty} shares`} /> },
     { key: "open", header: "Opened", render: (t) => <span className="muted nowrap">{localDateTime(t.opened)}</span> },
     { key: "close", header: "Closed", render: (t) => <span className="muted nowrap">{localDateTime(t.closed)}</span> },
-    { key: "qty", header: "Shares", align: "right", render: (t) => t.qty },
     { key: "why", header: "Exit reason", render: (t) => <span className="muted">{t.exit_reason ?? "–"}</span> },
-    { key: "pnl", header: "P&L", align: "right", render: (t) => <span className={tone(t.realized_pnl)}>{moneySigned(t.realized_pnl)} <span className="faint">{pctSigned(t.pnl_pct)}</span></span> },
+    { key: "pnl", header: "P&L", info: "realized", align: "right", render: (t) => <span className="nowrap"><span className={tone(t.realized_pnl)}>{moneySigned(t.realized_pnl)}</span> <DeltaPill pct={t.pnl_pct} /></span> },
   ];
 
   return (
     <>
-      <Panel title="Backtest" sub={bt ? `${day(bt.metrics.start)} to ${day(bt.metrics.end)}, run ${day(bt.ts)}` : undefined}
-        actions={<Button size="sm" loading={running} onClick={run}>{bt ? "Run again with current settings" : "Run backtest"}</Button>}>
-        {isLoading ? <Skeleton rows={5} /> : missing || !bt || !m ? (
-          <Empty title="No backtest yet" action={<Button variant="primary" loading={running} onClick={run}>Run backtest</Button>}>
+      <Card title="Backtest" info="totalReturn" className="rise"
+        sub={bt ? `${day(bt.metrics.start)} to ${day(bt.metrics.end)}, run ${day(bt.ts)}` : "Replays the rules over past prices, with costs"}
+        actions={<Button size="sm" icon={<Play size={14} />} loading={running} onClick={run}>{bt ? "Run again with current settings" : "Run backtest"}</Button>}>
+        {isLoading ? <Skeleton rows={5} /> : error && !missing ? <ErrorBox error={error} what="the backtest" /> : missing || !bt || !m ? (
+          <Empty title="No backtest yet" action={<Button variant="primary" icon={<Play size={14} />} loading={running} onClick={run}>Run backtest</Button>}>
             A backtest replays the bot's rules over past prices, with costs, to show how it would have done. It is a sanity check, not a forecast.
           </Empty>
         ) : (
-          <div style={{ display: "grid", gap: 16 }}>
-            <div className="stat-strip">
-              <Stat label="Total return" info="totalReturn" value={pctSigned(m.total_return)} tone={tone(m.total_return)} sub={`${pct(m.cagr)} a year`} />
-              <Stat label="Sharpe" info="sharpe" value={num(m.sharpe)} />
-              <Stat label="Max drop" info="maxDrawdown" value={pct(m.max_drawdown)} tone="down" />
-              <Stat label="Trades" info="trades" value={m.n_trades} sub={`${num(m.avg_hold_bars, 1)} bars average hold`} />
-              <Stat label="Win rate" info="winRate" value={pct(m.win_rate, 0)} />
-              <Stat label="Profit factor" info="profitFactor" value={num(m.profit_factor)} />
-              <Stat label="Avg R" info="avgR" value={num(m.avg_r)} />
+          <div className="perf-body">
+            <div className="mt-grid auto">
+              <MetricTile label="Total return" info="totalReturn" value={pctSigned(m.total_return)} tone={tone(m.total_return)} sub={`${pct(m.cagr)} a year`} />
+              <MetricTile label="Sharpe" info="sharpe" value={num(m.sharpe)} sub={`Sortino ${num(m.sortino)}`} />
+              <MetricTile label="Max drop" info="maxDrawdown" value={pct(m.max_drawdown)} tone="down" sub={`volatility ${pct(m.volatility)}`} />
+              <MetricTile label="Trades" info="trades" value={m.n_trades} sub={`${num(m.avg_hold_bars, 1)} bars average hold`} />
+              <MetricTile label="Win rate" info="winRate" value={pct(m.win_rate, 0)} sub={`avg win ${money(m.avg_win)}, loss ${money(m.avg_loss)}`} />
+              <MetricTile label="Profit factor" info="profitFactor" value={num(m.profit_factor)} sub={`${moneySigned(m.expectancy)} per trade`} />
+              <MetricTile label="Average R" info="avgR" value={num(m.avg_r)} sub="result in units of risk" />
             </div>
-            {points.length > 1 && <EquityChart points={points} height={240} base={bt.config.starting_cash} intraday={bot.timeframe !== "daily"} />}
-            <div className="grid-2">
+            {points.length > 1 && (
+              <div className="perf-chart">
+                <EquityChart points={points} height={240} base={bt.config.starting_cash} intraday={bot.timeframe !== "daily"} />
+              </div>
+            )}
+            <div className="perf-facts">
               {bt.walk_forward && bt.walk_forward.length > 0 && (
-                <div>
-                  <h3 style={{ marginBottom: 8 }}>Year by year <InfoTip term="walkForward" /></h3>
-                  <dl className="kv">{bt.walk_forward.map((w) => <><dt key={w.test_start}>{w.test_start.slice(0, 4)}</dt><dd key={w.test_end} className={tone(w.oos_return)}>{pctSigned(w.oos_return)}</dd></>)}</dl>
+                <div className="perf-fact">
+                  <h3>Year by year <InfoTip term="walkForward" label="year by year" /></h3>
+                  <div className="facts">
+                    {bt.walk_forward.map((w) => (
+                      <div className="fact" key={w.test_start}><span className="k">{w.test_start.slice(0, 4)}</span><span className={`v ${tone(w.oos_return)}`}>{pctSigned(w.oos_return)}</span></div>
+                    ))}
+                  </div>
                 </div>
               )}
               {bt.monte_carlo && bt.monte_carlo.n_trades > 0 && (
-                <div>
-                  <h3 style={{ marginBottom: 8 }}>Range of drawdowns <InfoTip term="monteCarlo" /></h3>
-                  <dl className="kv">
-                    <dt>Typical</dt><dd>{pct(bt.monte_carlo.p50_dd)}</dd>
-                    <dt>Bad case (1 in 20)</dt><dd className="down">{pct(bt.monte_carlo.p5_dd)}</dd>
-                    <dt>Worst seen</dt><dd className="down">{pct(bt.monte_carlo.worst_dd)}</dd>
-                  </dl>
+                <div className="perf-fact">
+                  <h3>Range of drawdowns <InfoTip term="monteCarlo" label="range of drawdowns" /></h3>
+                  <div className="facts">
+                    <div className="fact"><span className="k">Typical</span><span className="v">{pct(bt.monte_carlo.p50_dd)}</span></div>
+                    <div className="fact"><span className="k">Bad case (1 in 20)</span><span className="v down">{pct(bt.monte_carlo.p5_dd)}</span></div>
+                    <div className="fact"><span className="k">Worst seen</span><span className="v down">{pct(bt.monte_carlo.worst_dd)}</span></div>
+                  </div>
                 </div>
               )}
               {bt.intraday && (
-                <div>
-                  <h3 style={{ marginBottom: 8 }}>Per trading day</h3>
-                  <dl className="kv">
-                    <dt>Sessions</dt><dd>{bt.intraday.sessions}</dd>
-                    <dt>Profitable days</dt><dd>{bt.intraday.profitable_days}</dd>
-                    <dt>Average day</dt><dd className={tone(bt.intraday.avg_day_pnl)}>{moneySigned(bt.intraday.avg_day_pnl)}</dd>
-                    <dt>Worst day</dt><dd className="down">{money(bt.intraday.worst_day)}</dd>
-                    <dt>Trades per day</dt><dd>{num(bt.intraday.trades_per_day, 1)}</dd>
-                  </dl>
+                <div className="perf-fact">
+                  <h3>Per trading day</h3>
+                  <div className="facts">
+                    <div className="fact"><span className="k">Sessions</span><span className="v">{bt.intraday.sessions}</span></div>
+                    <div className="fact"><span className="k">Profitable days</span><span className="v">{bt.intraday.profitable_days}</span></div>
+                    <div className="fact"><span className="k">Average day</span><span className={`v ${tone(bt.intraday.avg_day_pnl)}`}>{moneySigned(bt.intraday.avg_day_pnl)}</span></div>
+                    <div className="fact"><span className="k">Worst day</span><span className="v down">{money(bt.intraday.worst_day)}</span></div>
+                    <div className="fact"><span className="k">Trades per day</span><span className="v">{num(bt.intraday.trades_per_day, 1)}</span></div>
+                  </div>
                 </div>
               )}
             </div>
-            <p className="meter-note">{bt.note}</p>
+            <p className="perf-note">{bt.note}</p>
           </div>
         )}
-      </Panel>
-      <Panel title="Live trades" sub="Closed trades on the paper account" flush>
-        <DataTable label="Closed trades" columns={tradeCols} rows={trades ?? []} rowKey={(t, i) => `${t.symbol}-${t.opened}-${i}`}
-          empty={<Empty title="No closed trades yet">Trades appear here after the bot sells. Check the log to see what it is waiting for.</Empty>} />
-      </Panel>
+      </Card>
+
+      <Card title="Live results" sub="On the paper account since the engine started trading" flush className="rise">
+        <div className="live-tiles">
+          <div className="mt-grid auto">
+            <MetricTile label="Closed trades" info="trades" value={st?.trades ?? 0} sub={st?.open ? `${st.open} open now` : "none open now"} />
+            <MetricTile label="Profit factor" info="profitFactor" value={num(st?.profit_factor)} />
+            <MetricTile label="Average per trade" info="expectancy" value={moneySigned(st?.expectancy)} tone={tone(st?.expectancy)} />
+            <MetricTile label="Realized" info="realized" value={moneySigned(st?.realized ?? 0)} tone={tone(st?.realized)} />
+            <MetricTile label="Unrealized" info="unrealized" value={moneySigned(st?.unrealized ?? 0)} tone={tone(st?.unrealized)} />
+          </div>
+        </div>
+        {tradesError ? <div style={{ padding: "0 22px 16px" }}><ErrorBox error={tradesError} what="closed trades" /></div>
+          : tradesLoading ? <Skeleton rows={4} />
+          : <DataTable label="Closed trades" columns={tradeCols} rows={trades ?? []} rowKey={(t, i) => `${t.symbol}-${t.opened}-${i}`}
+              empty={<Empty title="No closed trades yet">Trades appear here after the bot sells. Check the log to see what it is waiting for.</Empty>} />}
+      </Card>
     </>
   );
 }

@@ -6,7 +6,7 @@ enforces daily-loss and drawdown limits, and a web dashboard shows state and con
 
 **Status (2026-09-12):** v1 complete and backtested; **v2 fast intraday layer** added (1-minute streams,
 stocks-in-play scanner, six 1-minute strategies, fast exits, day caps; intraday backtests not yet positive).
-**Dashboard v3**: a React control room (see [dashboard.md](dashboard.md)) that explains every bot in plain
+**Dashboard v4** ("Nightglass" glass/bento redesign, 2026-09-13) of the React control room (see [dashboard.md](dashboard.md)) that explains every bot in plain
 English with a live rulebook, shows each bot's watched symbols on candle charts with its own indicators,
 exposes every parameter with explanations, and optimizes parameters with an honest in/out-of-sample split.
 Runs locally on demo money (SimBroker); hosting plan is local first, then Railway (see runbook.md).
@@ -24,7 +24,8 @@ Interactive Brokers adapter built and gated behind two explicit flags; never ena
 | [runbook.md](runbook.md) | Install, configure, run, backtest, test, troubleshoot |
 | [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
-| [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design |
+| [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
+| [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
 | [superpowers/specs/2026-09-11-auto-invest-design.md](superpowers/specs/2026-09-11-auto-invest-design.md) | Approved design spec |
 | [superpowers/plans/2026-09-11-auto-invest-v1.md](superpowers/plans/2026-09-11-auto-invest-v1.md) | Implementation plan (v1) |

@@ -1,16 +1,18 @@
+import "../../styles/bot.css";
 import { useApi } from "../../lib/api";
 import type { LogLine, Signal } from "../../lib/types";
 import { localDateTime, price } from "../../lib/format";
 import { DataTable, type Column } from "../../components/DataTable";
 import { LogList } from "../../components/LogList";
-import { Empty, Panel, Skeleton } from "../../components/ui";
+import { Empty, ErrorBox, Skeleton } from "../../components/ui";
+import { Card, SymbolCell } from "../../components/visual";
 
 export function BotLog({ id, withSignals }: { id: string; withSignals: boolean }) {
-  const { data: logs, isLoading } = useApi<LogLine[]>(`/logs?agent=${id}&n=300`, { refetchInterval: 5000 });
-  const { data: signals } = useApi<Signal[]>(withSignals ? `/signals?strategy=${id}&n=200` : null, { refetchInterval: 15_000 });
+  const { data: logs, isLoading, error: logError } = useApi<LogLine[]>(`/logs?agent=${id}&n=300`, { refetchInterval: 5000 });
+  const { data: signals, isLoading: signalsLoading, error: signalsError } = useApi<Signal[]>(withSignals ? `/signals?strategy=${id}&n=200` : null, { refetchInterval: 15_000 });
   const cols: Column<Signal>[] = [
     { key: "t", header: "Time", render: (s) => <span className="muted nowrap">{localDateTime(s.ts)}</span> },
-    { key: "sym", header: "Symbol", render: (s) => <span className="sym">{s.symbol}</span> },
+    { key: "sym", header: "Symbol", render: (s) => <SymbolCell symbol={s.symbol} sub={s.side === "sell" ? "Sell setup" : "Buy setup"} /> },
     { key: "e", header: "Entry", align: "right", render: (s) => price(s.entry) },
     { key: "st", header: "Stop", align: "right", render: (s) => <span className="down">{price(s.stop)}</span> },
     { key: "tg", header: "Target", align: "right", render: (s) => (s.target ? <span className="up">{price(s.target)}</span> : "–") },
@@ -19,14 +21,18 @@ export function BotLog({ id, withSignals }: { id: string; withSignals: boolean }
   return (
     <>
       {withSignals && (
-        <Panel title="Signals" sub="Setups this bot found, and what happened to each" flush>
-          <DataTable label="Signals" columns={cols} rows={signals ?? []} rowKey={(s) => String(s.id)} maxHeight={360}
-            empty={<Empty title="No signals yet">A signal appears when all the buy rules are true for a stock. Then the risk manager decides whether to take it.</Empty>} />
-        </Panel>
+        <Card title="Signals" sub="Setups this bot found, and what happened to each" flush className="rise">
+          {signalsError ? <div style={{ padding: "0 22px 16px" }}><ErrorBox error={signalsError} what="signals" /></div>
+            : signalsLoading ? <Skeleton rows={4} />
+            : <DataTable label="Signals" columns={cols} rows={signals ?? []} rowKey={(s) => String(s.id)} maxHeight={380}
+                empty={<Empty title="No signals yet">A signal appears when all the buy rules are true for a stock. Then the risk manager decides whether to take it.</Empty>} />}
+        </Card>
       )}
-      <Panel title="Log" sub="Newest first, refreshes every 5 seconds" flush>
-        {isLoading ? <Skeleton rows={6} /> : <LogList lines={logs ?? []} showAgent={false} />}
-      </Panel>
+      <Card title="Log" sub="Newest first, refreshes every 5 seconds" flush className="rise">
+        {logError ? <div style={{ padding: "0 22px 16px" }}><ErrorBox error={logError} what="the log" /></div>
+          : isLoading ? <Skeleton rows={6} />
+          : <LogList lines={logs ?? []} showAgent={false} empty="This agent writes here every time it runs, trades or changes state." />}
+      </Card>
     </>
   );
 }

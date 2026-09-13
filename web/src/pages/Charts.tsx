@@ -1,13 +1,14 @@
 import "../styles/charts.css";
 import { useEffect, useMemo, useState } from "react";
-import { MagnifyingGlass } from "@phosphor-icons/react";
+import { ArrowSquareOut, Lightbulb, MagnifyingGlass, Wallet } from "@phosphor-icons/react";
 import { useApi } from "../lib/api";
 import { useLive } from "../lib/live";
 import { agentLabel, useStrategies } from "../lib/hooks";
 import { setQuery, useRoute } from "../lib/router";
-import type { BarsPayload, Forecast, NewsItem, Overlay, Position, Signal, StockInPlay, WatchItem } from "../lib/types";
+import type { Bar, BarsPayload, Forecast, NewsItem, Overlay, Position, Signal, StockInPlay, WatchItem } from "../lib/types";
 import { ago, localDateTime, moneySigned, num, pct, pctSigned, price, tone } from "../lib/format";
-import { Empty, ErrorBox, InfoTip, Panel, Segmented, Skeleton, Tooltip } from "../components/ui";
+import { Empty, ErrorBox, InfoTip, Segmented, Skeleton, Tooltip } from "../components/ui";
+import { Card, DeltaPill, Figure, SymbolTile } from "../components/visual";
 import { CandleChart } from "../components/CandleChart";
 
 type Iv = "1m" | "5m" | "1d";
@@ -15,6 +16,8 @@ type RailTab = "watch" | "play" | "pos";
 type Strategy = { key: string; name: string };
 
 interface Sentiment { symbol: string; score: number; veto: string | null; negative_3d?: number }
+
+const IV_WORDS: Record<Iv, string> = { "1m": "1-minute bars", "5m": "5-minute bars", "1d": "Daily bars" };
 
 const IND_STORE_KEY = "charts:indicators";
 type IndKey = "sma20" | "sma50" | "sma200" | "vwap" | "bb" | "rsi";
@@ -30,10 +33,45 @@ function loadIndicators(): Record<IndKey, boolean> {
   return { ...IND_DEFAULTS };
 }
 
+const etDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+const utcDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+/** Daily bars are stamped at UTC midnight, so show them as a date; intraday bars as a local time. */
+const barWhen = (t: number, intraday: boolean) => (intraday ? localDateTime(new Date(t * 1000).toISOString()) : utcDay.format(new Date(t * 1000)));
+
+/** Last close and the previous session's close, so the head can show a day change from the bars alone. */
+function dayChange(bars: Bar[], intraday: boolean): { last: number; prev: number | null; at: number } | null {
+  if (!bars.length) return null;
+  const last = bars[bars.length - 1];
+  if (!intraday) {
+    const p = bars[bars.length - 2];
+    return { last: last.close, prev: p ? p.close : null, at: last.time };
+  }
+  const today = etDate.format(new Date(last.time * 1000));
+  for (let i = bars.length - 2; i >= 0; i--) {
+    if (etDate.format(new Date(bars[i].time * 1000)) !== today) return { last: last.close, prev: bars[i].close, at: last.time };
+  }
+  return { last: last.close, prev: null, at: last.time };
+}
+
 function IndToggle({ label, active, onClick, disabled, title }: { label: string; active: boolean; onClick: () => void; disabled?: boolean; title?: string }) {
   return (
     <button type="button" className="ind-toggle" aria-pressed={active} disabled={disabled} title={title} onClick={onClick}>
       {label}
+    </button>
+  );
+}
+
+function SymRow({ symbol, metric, metricTone, meta, selected, onSelect }: {
+  symbol: string; metric: string; metricTone?: "up" | "down" | ""; meta: string; selected: boolean; onSelect: () => void;
+}) {
+  return (
+    <button type="button" role="option" aria-selected={selected} className="ch-row" onClick={onSelect}>
+      <SymbolTile symbol={symbol} />
+      <span className="ch-row-main">
+        <span className="t">{symbol}</span>
+        <span className="m">{meta}</span>
+      </span>
+      <span className={`v ${metricTone ?? ""}`}>{metric}</span>
     </button>
   );
 }
@@ -79,6 +117,11 @@ export default function Charts() {
 
   const inPlay = live?.status.intraday.items ?? [];
   const positions = live?.positions ?? [];
+  const held = positions.filter((p) => p.symbol === sym);
+  const watchItem = watchlist?.find((w) => w.symbol === sym);
+  const playItem = inPlay.find((s) => s.symbol === sym);
+  const change = useMemo(() => dayChange(bars?.bars ?? [], intraday), [bars, intraday]);
+  const changePct = change && change.prev ? change.last / change.prev - 1 : null;
 
   const selectSymbol = (s: string) => setQuery("symbol", s.toUpperCase());
   const onSearchKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -92,166 +135,209 @@ export default function Charts() {
 
   return (
     <div className="page">
-      <Panel flush>
-        <div className="charts-layout">
-          <div className="rail">
-            <div className="rail-controls">
-              <Segmented<RailTab>
-                label="Symbol source"
-                value={railTab}
-                onChange={setRailTab}
-                options={[{ id: "watch", label: "Watchlist" }, { id: "play", label: "In play" }, { id: "pos", label: "Positions" }]}
-              />
-              <div className="search">
-                <MagnifyingGlass size={14} />
-                <input
-                  className="input"
-                  placeholder="Jump to symbol"
-                  aria-label="Jump to a symbol"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={onSearchKey}
-                />
+      <Card hero className="ch-hero rise">
+        <div className="ch-hero-row">
+          <div className="ch-ident">
+            <SymbolTile symbol={sym} size="lg" />
+            <div>
+              <div className="ticker">{sym}</div>
+              <div className="sub">
+                {IV_WORDS[iv]}
+                {change ? `, last bar ${barWhen(change.at, intraday)}` : ""}
               </div>
             </div>
+          </div>
+          <div className="ch-price">
+            {barsError ? (
+              <span className="figure lg">–</span>
+            ) : barsLoading || !bars ? (
+              <div className="skel" style={{ width: 180, height: 40 }} aria-hidden="true" />
+            ) : !change ? (
+              <span className="figure lg">–</span>
+            ) : (
+              <>
+                <Figure value={change.last} size="lg" decimals={change.last >= 1000 ? 1 : 2} />
+                <DeltaPill pct={changePct} size="lg" title="Change since the previous close" />
+                <span className="since">
+                  {change.prev !== null ? `${moneySigned(change.last - change.prev, 2)} since the previous close` : "No previous close in the loaded bars"}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="ch-ctx">
+            {held.length ? (
+              held.map((p) => (
+                <span key={`${p.strategy}-${p.symbol}`} className="chip accent">
+                  <Wallet size={13} weight="light" />
+                  Held by {agentLabel(p.strategy, strategies)}, {p.qty} shares
+                </span>
+              ))
+            ) : (
+              <span className="chip">No bot holds this stock</span>
+            )}
+            {watchItem && <span className="chip">Rank {watchItem.rank} on the watchlist</span>}
+            {playItem && <span className="chip warn">In play today</span>}
+          </div>
+        </div>
+      </Card>
 
-            {railTab === "watch" &&
-              (watchLoading ? (
-                <Skeleton rows={8} />
-              ) : watchError ? (
-                <ErrorBox error={watchError} what="the watchlist" />
-              ) : !watchlist?.length ? (
-                <Empty title="No watchlist yet">The scanner builds this list from the S&P 500 every 15 minutes.</Empty>
-              ) : (
-                <div role="listbox" aria-label="Watchlist">
-                  {watchlist.map((w) => (
-                    <button key={w.symbol} className="sym-row" role="option" aria-selected={w.symbol === sym} aria-current={w.symbol === sym} onClick={() => selectSymbol(w.symbol)}>
-                      <span className="sym">{w.symbol}</span>
-                      <span className="num muted">{num(w.score, 2)}</span>
-                      <span className="meta">Rank {w.rank}, volume {num(w.rvol, 1)}× normal</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-
-            {railTab === "play" &&
-              (!live ? (
-                <Skeleton rows={8} />
-              ) : !inPlay.length ? (
-                <Empty title="Nothing in play right now">The stocks-in-play scanner runs 09:35 to 10:30 ET on market days.</Empty>
-              ) : (
-                <div role="listbox" aria-label="Stocks in play">
-                  {inPlay.map((s: StockInPlay) => (
-                    <button key={s.symbol} className="sym-row" role="option" aria-selected={s.symbol === sym} aria-current={s.symbol === sym} onClick={() => selectSymbol(s.symbol)}>
-                      <span className="sym">{s.symbol}</span>
-                      <span className="num muted">{s.price != null ? price(s.price) : "–"}</span>
-                      <span className="meta">
-                        {s.score != null ? `Score ${num(s.score, 2)}, ` : ""}
-                        {s.rvol != null ? `volume ${num(s.rvol, 1)}× normal, ` : ""}
-                        {s.gap != null ? `gap ${pctSigned(s.gap)}` : ""}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              ))}
-
-            {railTab === "pos" &&
-              (!live ? (
-                <Skeleton rows={8} />
-              ) : !positions.length ? (
-                <Empty title="No open positions">When a bot buys a stock, it shows up here with its bot and profit or loss.</Empty>
-              ) : (
-                <div role="listbox" aria-label="Open positions">
-                  {positions.map((p: Position) => (
-                    <button key={`${p.strategy}-${p.symbol}`} className="sym-row" role="option" aria-selected={p.symbol === sym} aria-current={p.symbol === sym} onClick={() => selectSymbol(p.symbol)}>
-                      <span className="sym">{p.symbol}</span>
-                      <span className={`num ${tone(p.unrealized)}`}>{moneySigned(p.unrealized)}</span>
-                      <span className="meta">{agentLabel(p.strategy, strategies)}, {p.qty} shares</span>
-                    </button>
-                  ))}
-                </div>
-              ))}
+      <div className="ch-layout">
+        <Card className="ch-rail rise">
+          <div className="ch-rail-controls">
+            <Segmented<RailTab>
+              label="Symbol source"
+              value={railTab}
+              onChange={setRailTab}
+              options={[{ id: "watch", label: "Watchlist" }, { id: "play", label: "In play" }, { id: "pos", label: "Positions" }]}
+            />
+            <div className="search">
+              <MagnifyingGlass size={14} />
+              <input
+                className="input"
+                placeholder="Jump to symbol"
+                aria-label="Jump to a symbol, then press Enter"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={onSearchKey}
+              />
+            </div>
           </div>
 
-          <div className="chart-col">
-            <div className="chart-toolbar">
-              <span className="title">{sym}</span>
-              <Segmented<Iv> label="Bar size" value={iv} onChange={(v) => setQuery("iv", v)} options={[{ id: "1m", label: "1 min" }, { id: "5m", label: "5 min" }, { id: "1d", label: "Daily" }]} />
-              <div className="ind-toggles" role="group" aria-label="Chart indicators">
-                <IndToggle label="SMA 20" active={ind.sma20} onClick={() => toggle("sma20")} />
-                <IndToggle label="SMA 50" active={ind.sma50} onClick={() => toggle("sma50")} />
-                <IndToggle label="SMA 200" active={ind.sma200} onClick={() => toggle("sma200")} />
-                <IndToggle label="VWAP" active={ind.vwap} onClick={() => toggle("vwap")} disabled={!intraday} title={intraday ? undefined : "VWAP needs a 1-minute or 5-minute chart"} />
-                <IndToggle label="Bollinger 20/2" active={ind.bb} onClick={() => toggle("bb")} />
-                <IndToggle label="RSI 14" active={ind.rsi} onClick={() => toggle("rsi")} />
+          {railTab === "watch" &&
+            (watchLoading ? (
+              <Skeleton rows={8} />
+            ) : watchError ? (
+              <div className="ch-rail-msg"><ErrorBox error={watchError} what="the watchlist" /></div>
+            ) : !watchlist?.length ? (
+              <Empty title="No watchlist yet">The scanner builds this list from the S&P 500 every 15 minutes.</Empty>
+            ) : (
+              <div className="ch-list" role="listbox" aria-label="Watchlist">
+                {watchlist.map((w) => (
+                  <SymRow key={w.symbol} symbol={w.symbol} selected={w.symbol === sym} onSelect={() => selectSymbol(w.symbol)}
+                    metric={num(w.score, 2)} meta={`Rank ${w.rank}, volume ${num(w.rvol, 1)}× normal`} />
+                ))}
               </div>
-              <span style={{ flex: 1 }} />
-              {bars?.stop != null && <span className="chip bad">Stop {price(bars.stop)}</span>}
-              {bars?.target != null && <span className="chip good">Target {price(bars.target)}</span>}
+            ))}
+
+          {railTab === "play" &&
+            (!live ? (
+              <Skeleton rows={8} />
+            ) : !inPlay.length ? (
+              <Empty title="Nothing in play right now">The stocks-in-play scanner runs 09:35 to 10:30 ET on market days.</Empty>
+            ) : (
+              <div className="ch-list" role="listbox" aria-label="Stocks in play">
+                {inPlay.map((s: StockInPlay) => {
+                  const parts = [
+                    s.score != null ? `Score ${num(s.score, 2)}` : "",
+                    s.rvol != null ? `volume ${num(s.rvol, 1)}× normal` : "",
+                    s.gap != null ? `gap ${pctSigned(s.gap)}` : "",
+                  ].filter(Boolean);
+                  return (
+                    <SymRow key={s.symbol} symbol={s.symbol} selected={s.symbol === sym} onSelect={() => selectSymbol(s.symbol)}
+                      metric={s.price != null ? price(s.price) : "–"} meta={parts.join(", ") || "No details yet"} />
+                  );
+                })}
+              </div>
+            ))}
+
+          {railTab === "pos" &&
+            (!live ? (
+              <Skeleton rows={8} />
+            ) : !positions.length ? (
+              <Empty title="No open positions">When a bot buys a stock, it shows up here with its bot and profit or loss.</Empty>
+            ) : (
+              <div className="ch-list" role="listbox" aria-label="Open positions">
+                {positions.map((p: Position) => (
+                  <SymRow key={`${p.strategy}-${p.symbol}`} symbol={p.symbol} selected={p.symbol === sym} onSelect={() => selectSymbol(p.symbol)}
+                    metric={moneySigned(p.unrealized)} metricTone={tone(p.unrealized)} meta={`${agentLabel(p.strategy, strategies)}, ${p.qty} shares`} />
+                ))}
+              </div>
+            ))}
+        </Card>
+
+        <Card className="ch-chart rise">
+          <div className="ch-toolbar">
+            <Segmented<Iv> label="Bar size" value={iv} onChange={(v) => setQuery("iv", v)} options={[{ id: "1m", label: "1 min" }, { id: "5m", label: "5 min" }, { id: "1d", label: "Daily" }]} />
+            <div className="ind-toggles" role="group" aria-label="Chart indicators">
+              <IndToggle label="SMA 20" active={ind.sma20} onClick={() => toggle("sma20")} />
+              <IndToggle label="SMA 50" active={ind.sma50} onClick={() => toggle("sma50")} />
+              <IndToggle label="SMA 200" active={ind.sma200} onClick={() => toggle("sma200")} />
+              <IndToggle label="VWAP" active={ind.vwap} onClick={() => toggle("vwap")} disabled={!intraday} title={intraday ? undefined : "VWAP needs a 1-minute or 5-minute chart"} />
+              <IndToggle label="Bollinger 20/2" active={ind.bb} onClick={() => toggle("bb")} />
+              <IndToggle label="RSI 14" active={ind.rsi} onClick={() => toggle("rsi")} />
             </div>
+            <span className="spacer" />
+            {bars?.stop != null && <span className="chip bad">Stop {price(bars.stop)}</span>}
+            {bars?.target != null && <span className="chip good">Target {price(bars.target)}</span>}
+          </div>
+          <div className="ch-plot">
             {barsError ? (
-              <div style={{ padding: 16 }}>
-                <ErrorBox error={barsError} what="price bars" />
-              </div>
+              <div className="ch-plot-msg"><ErrorBox error={barsError} what="price bars" /></div>
             ) : barsLoading || !bars ? (
               <Skeleton rows={10} height={30} />
             ) : bars.bars.length === 0 ? (
               <Empty title="No bars for this symbol">Try a different interval, or check that the ticker is correct.</Empty>
             ) : (
-              <CandleChart viewKey={`charts-${sym}-${iv}`} bars={bars.bars} intraday={intraday} overlays={overlays} markers={bars.markers} stop={bars.stop} target={bars.target} height={560} />
+              <CandleChart viewKey={`charts-${sym}-${iv}`} bars={bars.bars} intraday={intraday} overlays={overlays} markers={bars.markers} stop={bars.stop} target={bars.target} height={580} />
             )}
           </div>
+        </Card>
 
-          <div className="side">
-            <PositionSection sym={sym} positions={positions} strategies={strategies} />
-            <SignalsSection sym={sym} strategies={strategies} />
-            <NewsSection sym={sym} />
-            <ForecastSection sym={sym} />
-          </div>
+        <div className="ch-side">
+          <PositionCard sym={sym} positions={held} strategies={strategies} loading={!live} />
+          <SignalsCard sym={sym} strategies={strategies} />
+          <NewsCard sym={sym} />
+          <ForecastCard sym={sym} />
         </div>
-      </Panel>
+      </div>
     </div>
   );
 }
 
-function PositionSection({ sym, positions, strategies }: { sym: string; positions: Position[]; strategies?: Strategy[] }) {
-  const mine = positions.filter((p) => p.symbol === sym);
+function PositionCard({ sym, positions, strategies, loading }: { sym: string; positions: Position[]; strategies?: Strategy[]; loading: boolean }) {
   return (
-    <section className="side-section">
-      <h3>Position</h3>
-      {mine.length === 0 ? (
-        <Empty title="No bot holds this stock" />
+    <Card title="Position" info="positions" className="rise">
+      {loading ? (
+        <Skeleton rows={3} />
+      ) : positions.length === 0 ? (
+        <Empty title="No bot holds this stock">When a bot buys {sym}, its entry, stop and live profit or loss appear here.</Empty>
       ) : (
-        mine.map((p) => (
-          <dl className="kv" key={`${p.strategy}-${p.symbol}`}>
-            <dt>Bot</dt>
-            <dd>{agentLabel(p.strategy, strategies)}</dd>
-            <dt>Shares</dt>
-            <dd>{p.qty}</dd>
-            <dt>Entry</dt>
-            <dd>{price(p.avg_price)}</dd>
-            <dt>Stop</dt>
-            <dd className="down">{price(p.stop)}</dd>
-            <dt>Profit or loss</dt>
-            <dd className={tone(p.unrealized)}>
-              {moneySigned(p.unrealized)} <span className="faint">{pctSigned(p.unrealized_pct)}</span>
-            </dd>
-          </dl>
-        ))
+        <div className="ch-pos-list">
+          {positions.map((p) => (
+            <div className="inset ch-pos" key={`${p.strategy}-${p.symbol}`}>
+              <div className="ch-pos-head">
+                <span className="who">{agentLabel(p.strategy, strategies)}</span>
+                <DeltaPill pct={p.unrealized_pct} title="Unrealized profit or loss" />
+              </div>
+              <dl className="kv">
+                <dt>Shares</dt>
+                <dd>{p.qty}</dd>
+                <dt>Entry</dt>
+                <dd>{price(p.avg_price)}</dd>
+                <dt>Stop</dt>
+                <dd className="down">{price(p.stop)}</dd>
+                {p.target != null && (
+                  <>
+                    <dt>Target</dt>
+                    <dd className="up">{price(p.target)}</dd>
+                  </>
+                )}
+                <dt>Profit or loss <InfoTip term="unrealized" label="unrealized profit or loss" /></dt>
+                <dd className={tone(p.unrealized)}>{moneySigned(p.unrealized, 2)}</dd>
+              </dl>
+            </div>
+          ))}
+        </div>
       )}
-    </section>
+    </Card>
   );
 }
 
-function SignalsSection({ sym, strategies }: { sym: string; strategies?: Strategy[] }) {
+function SignalsCard({ sym, strategies }: { sym: string; strategies?: Strategy[] }) {
   const { data: signals, isLoading, error } = useApi<Signal[]>("/signals?n=300");
   const mine = useMemo(() => (signals ?? []).filter((s) => s.symbol === sym).sort((a, b) => (a.ts < b.ts ? 1 : -1)).slice(0, 6), [signals, sym]);
   return (
-    <section className="side-section">
-      <h3>
-        Recent signals
-        <InfoTip term="signal" label="signals" />
-      </h3>
+    <Card title="Recent signals" info="signal" className="rise">
       {isLoading ? (
         <Skeleton rows={3} />
       ) : error ? (
@@ -259,37 +345,53 @@ function SignalsSection({ sym, strategies }: { sym: string; strategies?: Strateg
       ) : mine.length === 0 ? (
         <Empty title="No signals yet for this stock">A signal appears when a bot's buy rules are all true for it.</Empty>
       ) : (
-        <ul className="signal-list">
+        <ul className="ch-sig">
           {mine.map((s) => (
             <li key={s.id}>
-              <span className="muted">{localDateTime(s.ts)}</span>
-              <span>{agentLabel(s.strategy, strategies)}</span>
+              <span className="who">
+                <b>{agentLabel(s.strategy, strategies)}</b>
+                <span>{localDateTime(s.ts)}, entry {price(s.entry)}</span>
+              </span>
               {s.acted ? <span className="chip good">Order placed</span> : <span className="chip">Not taken</span>}
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
-function NewsSection({ sym }: { sym: string }) {
+function ScorePill({ score, reason, digits }: { score: number; reason?: string; digits: number }) {
+  const text = `${score > 0 ? "+" : ""}${num(score, digits)}`;
+  const t = tone(score);
+  if (!reason) return <span className={`news-score ${t}`}>{text}</span>;
+  return (
+    <Tooltip text={reason}>
+      {(bind) => (
+        <button type="button" className={`news-score ${t}`} aria-label={`Score ${text}. Why: ${reason}`} {...bind}>
+          {text}
+        </button>
+      )}
+    </Tooltip>
+  );
+}
+
+function NewsCard({ sym }: { sym: string }) {
   const { data: sentiment, isLoading: sLoading, error: sError } = useApi<Sentiment>(`/sentiment/${sym}`);
   const { data: news, isLoading: nLoading, error: nError } = useApi<NewsItem[]>(`/news?symbol=${sym}&n=15`);
   return (
-    <section className="side-section">
-      <h3>News and sentiment</h3>
+    <Card title="News and sentiment" info="newsVeto" className="rise">
       {sLoading ? (
         <Skeleton rows={1} />
       ) : sError ? (
         <ErrorBox error={sError} what="sentiment" />
       ) : (
         sentiment && (
-          <div className="sentiment-row">
-            <span className="muted">Sentiment</span>
-            <span className={`num ${tone(sentiment.score)}`}>
-              {sentiment.score > 0 ? "+" : ""}
-              {num(sentiment.score, 2)}
+          <div className="ch-sent">
+            <span className="lbl">Sentiment score</span>
+            <ScorePill score={sentiment.score} digits={2} />
+            <span className="faint">
+              {sentiment.score > 0 ? "Leaning positive" : sentiment.score < 0 ? "Leaning negative" : "Neutral"}
             </span>
             {sentiment.veto && <span className="chip bad">Buying blocked: {sentiment.veto}</span>}
           </div>
@@ -307,34 +409,23 @@ function NewsSection({ sym }: { sym: string }) {
             <li key={n.id}>
               <a href={n.url} target="_blank" rel="noreferrer">
                 {n.title}
+                <ArrowSquareOut size={12} weight="light" aria-hidden="true" />
               </a>
-              <span className="meta">
-                {n.source}, {ago(n.published)}
-              </span>
-              <Tooltip text={n.reason}>
-                {(bind) => (
-                  <button type="button" className={`news-score ${tone(n.score)}`} aria-label={`Why this score: ${n.reason}`} {...bind}>
-                    {n.score > 0 ? "+" : ""}
-                    {n.score}
-                  </button>
-                )}
-              </Tooltip>
+              <span className="meta">{n.source}, {ago(n.published)}</span>
+              <ScorePill score={n.score} reason={n.reason} digits={0} />
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }
 
-function ForecastSection({ sym }: { sym: string }) {
+function ForecastCard({ sym }: { sym: string }) {
   const { data: forecast, isLoading, error } = useApi<Forecast>(`/forecast/${sym}`);
   return (
-    <section className="side-section">
-      <h3>
-        Volatility forecast
-        <InfoTip text="Estimates how much this stock might move over the next month, not which direction." label="the volatility forecast" />
-      </h3>
+    <Card title="Volatility forecast" className="rise"
+      actions={<InfoTip text="Estimates how much this stock might move over the next month, not which direction." label="the volatility forecast" />}>
       {isLoading ? (
         <Skeleton rows={3} />
       ) : error ? (
@@ -343,27 +434,28 @@ function ForecastSection({ sym }: { sym: string }) {
         <Empty title="Not enough history yet">{forecast.note}</Empty>
       ) : (
         <>
-          <dl className="kv">
+          <div className="ch-fc">
             {forecast.garch && (
-              <>
-                <dt>Annualized volatility</dt>
-                <dd>{pct(forecast.garch.annualized[0])}</dd>
-                <dt>Realized, last 20 days</dt>
-                <dd>{pct(forecast.garch.realized_20d)}</dd>
-              </>
+              <div className="inset">
+                <span className="k">Expected volatility, annualized</span>
+                <span className="figure md">{(forecast.garch.annualized[0] * 100).toFixed(1)}<span className="dec">%</span></span>
+                <span className="s">Realized over the last 20 days: {pct(forecast.garch.realized_20d)}</span>
+              </div>
             )}
             {forecast.fan && (
-              <>
-                <dt>Chance of a higher close</dt>
-                <dd>{pct(forecast.fan.prob_up)}</dd>
-                <dt>Expected move</dt>
-                <dd>{pct(forecast.fan.expected_move_pct)}</dd>
-              </>
+              <div className="inset">
+                <span className="k">Chance of a higher close in {forecast.fan.days} days</span>
+                <span className="figure md">{(forecast.fan.prob_up * 100).toFixed(0)}<span className="dec">%</span></span>
+                <span className="s">Typical move either way: {pct(forecast.fan.expected_move_pct)}</span>
+              </div>
             )}
-          </dl>
-          <p className="prose faint">{forecast.note}</p>
+          </div>
+          <p className="ch-note">
+            <Lightbulb size={15} weight="light" aria-hidden="true" />
+            <span>{forecast.note}</span>
+          </p>
         </>
       )}
-    </section>
+    </Card>
   );
 }

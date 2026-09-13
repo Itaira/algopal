@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
+import "../../styles/bot.css";
 import { api } from "../../lib/api";
 import type { ParamMeta, StrategyDetail } from "../../lib/types";
 import { formatParam, GROUP_HELP, GROUP_ORDER, sameValue } from "../../lib/params";
-import { Button, Panel, Segmented, Switch } from "../../components/ui";
+import { Button, Segmented, Switch } from "../../components/ui";
+import { Card } from "../../components/visual";
 import { toast, toastError } from "../../components/toast";
 import { Optimize } from "./Optimize";
 
@@ -33,7 +35,7 @@ function NumberControl({ m, value, onChange, name }: { m: ParamMeta; value: numb
       )}
       <input className={`input num${out ? " invalid" : ""}`} id={`in-${name}`} inputMode="decimal" value={text}
         onChange={(e) => setText(e.target.value)} onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && commit((e.target as HTMLInputElement).value)} aria-label={m.label} />
+        onKeyDown={(e) => e.key === "Enter" && commit((e.target as HTMLInputElement).value)} aria-label={m.label} aria-invalid={out || undefined} />
       <span className="unit">{m.kind === "pct" ? "%" : m.kind === "money" ? "$" : m.unit ?? ""}</span>
     </>
   );
@@ -46,19 +48,19 @@ function ParamControl({ name, m, value, onChange }: { name: string; m: ParamMeta
     case "choice":
       return <Segmented label={m.label} value={String(value)} onChange={onChange} options={(m.choices ?? []).map((c) => ({ id: c, label: c.replace(/_/g, " ") }))} />;
     case "time":
-      return <input type="time" className="input" value={String(value)} onChange={(e) => onChange(e.target.value)} aria-label={m.label} style={{ width: 120 }} />;
+      return <input type="time" className="input" id={`in-${name}`} value={String(value)} onChange={(e) => onChange(e.target.value)} aria-label={m.label} style={{ width: 120 }} />;
     case "time_range": {
       const [a, b] = (Array.isArray(value) ? value : ["11:30", "13:30"]) as string[];
       return (
         <>
-          <input type="time" className="input" value={a} onChange={(e) => onChange([e.target.value, b])} aria-label={`${m.label} start`} style={{ width: 110 }} />
-          <span className="unit">to</span>
+          <input type="time" className="input" id={`in-${name}`} value={a} onChange={(e) => onChange([e.target.value, b])} aria-label={`${m.label} start`} style={{ width: 110 }} />
+          <span className="unit" style={{ minWidth: 0 }}>to</span>
           <input type="time" className="input" value={b} onChange={(e) => onChange([a, e.target.value])} aria-label={`${m.label} end`} style={{ width: 110 }} />
         </>
       );
     }
     case "symbols":
-      return <input className="input" style={{ width: 220 }} value={Array.isArray(value) ? value.join(", ") : String(value)} aria-label={m.label}
+      return <input className="input" id={`in-${name}`} style={{ width: 220 }} value={Array.isArray(value) ? value.join(", ") : String(value)} aria-label={m.label} placeholder="SPY, QQQ"
         onChange={(e) => onChange(e.target.value.split(/[\s,]+/).filter(Boolean).map((s) => s.toUpperCase()))} />;
     case "optional_float":
     case "optional_int": {
@@ -83,6 +85,7 @@ export function Settings({ bot, focus, onFocused }: { bot: StrategyDetail; focus
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => setDraft({ ...bot.params }), [bot.params]);
 
+  // a parameter chip in the rulebook was clicked: bring its row into view and flash it
   useEffect(() => {
     if (!focus) return;
     const el = document.getElementById(`p-${focus}`);
@@ -97,6 +100,8 @@ export function Settings({ bot, focus, onFocused }: { bot: StrategyDetail; focus
 
   const dirty = useMemo(() => Object.keys(draft).filter((k) => !sameValue(draft[k], bot.params[k])), [draft, bot.params]);
   const groups = useMemo(() => GROUP_ORDER.map((g) => ({ g, names: Object.keys(bot.meta).filter((k) => bot.meta[k].group === g) })).filter((x) => x.names.length), [bot.meta]);
+  const customCount = Object.keys(bot.overrides).length;
+  const total = Object.keys(bot.meta).length;
 
   const save = async () => {
     setSaving(true);
@@ -123,34 +128,35 @@ export function Settings({ bot, focus, onFocused }: { bot: StrategyDetail; focus
   const applyCandidate = (p: Record<string, unknown>) => {
     setDraft((d) => ({ ...d, ...p }));
     toast("Candidate settings loaded below. Review them, then save.");
-    setTimeout(() => document.querySelector(".save-bar")?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
+    setTimeout(() => document.querySelector(".bot-savebar")?.scrollIntoView({ behavior: "smooth", block: "end" }), 50);
   };
 
   return (
     <>
       <Optimize bot={bot} onApply={applyCandidate} />
-      <Panel
+      <Card
         title="Settings"
-        sub={`${Object.keys(bot.overrides).length} of ${Object.keys(bot.meta).length} changed from the defaults`}
-        actions={Object.keys(bot.overrides).length > 0 && <Button size="sm" variant="ghost" icon={<ArrowCounterClockwise size={14} />} onClick={resetAll}>Reset all to defaults</Button>}
+        sub={customCount === 0 ? `All ${total} settings are at their defaults` : `${customCount} of ${total} changed from the defaults`}
+        actions={customCount > 0 && <Button size="sm" variant="ghost" icon={<ArrowCounterClockwise size={14} />} onClick={resetAll}>Reset all to defaults</Button>}
         flush
+        className="rise"
       >
         {groups.map(({ g, names }) => (
-          <div className="param-group" key={g}>
-            <h3>{g} <span className="faint" style={{ fontWeight: 400 }}>{GROUP_HELP[g]}</span></h3>
+          <section className="pg" key={g} aria-label={`${g} settings`}>
+            <div className="pg-head"><h3>{g}</h3><span>{GROUP_HELP[g]}</span></div>
             {names.map((name) => {
               const m = bot.meta[name];
               const isDirty = dirty.includes(name);
               const custom = !sameValue(draft[name], bot.defaults[name]);
               return (
-                <div className={`param${flash === name ? " flash" : ""}`} id={`p-${name}`} key={name}>
+                <div className={`prow${flash === name ? " flash" : ""}`} id={`p-${name}`} key={name}>
                   <div>
                     <div className="lbl">
-                      {isDirty && <span className="dirty-dot" title="Unsaved change" />}
+                      {isDirty && <span className="dirty-dot" title="Unsaved change" aria-label="Unsaved change" />}
                       {m.label}
                       <code>{name}</code>
                       {custom && (
-                        <button className="reset-one" title={`Back to default (${formatParam(bot.defaults[name], m)})`} aria-label={`Reset ${m.label} to default`}
+                        <button type="button" className="reset-one" title={`Back to default (${formatParam(bot.defaults[name], m)})`} aria-label={`Reset ${m.label} to default`}
                           onClick={() => setDraft((d) => ({ ...d, [name]: bot.defaults[name] }))}>
                           <ArrowCounterClockwise size={13} />
                         </button>
@@ -162,16 +168,16 @@ export function Settings({ bot, focus, onFocused }: { bot: StrategyDetail; focus
                 </div>
               );
             })}
-          </div>
+          </section>
         ))}
         {dirty.length > 0 && (
-          <div className="save-bar" role="region" aria-label="Unsaved changes">
-            <span className="msg">{dirty.length} unsaved change{dirty.length === 1 ? "" : "s"}: {dirty.map((k) => bot.meta[k]?.label ?? k).join(", ")}</span>
+          <div className="bot-savebar" role="region" aria-label="Unsaved changes">
+            <span className="msg"><b>{dirty.length} unsaved change{dirty.length === 1 ? "" : "s"}</b>: {dirty.map((k) => bot.meta[k]?.label ?? k).join(", ")}</span>
             <Button variant="ghost" onClick={() => setDraft({ ...bot.params })}>Discard</Button>
             <Button variant="primary" loading={saving} onClick={save}>Save changes</Button>
           </div>
         )}
-      </Panel>
+      </Card>
     </>
   );
 }
