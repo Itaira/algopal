@@ -27,7 +27,9 @@ def build_broker(settings: Settings, repo: Repo):
         return IBKRBroker(settings, repo)
     from .broker.sim import SimBroker
 
-    return SimBroker(repo, starting_cash=settings.sim_starting_cash)
+    return SimBroker(repo, starting_cash=settings.sim_starting_cash, slippage_pct=settings.slippage_pct,
+                     commission_per_share=settings.commission_per_share, min_commission=settings.min_commission,
+                     cash_yield=settings.cash_yield)
 
 
 def build_provider(settings: Settings, repo: Repo):

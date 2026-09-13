@@ -274,6 +274,26 @@
 .perf-fact { padding: 14px 16px; background: var(--raise); border: 1px solid var(--line); display: grid; gap: 4px; align-content: start; }
 .perf-fact h3 { font-size: var(--fs-13); font-weight: 500; color: var(--text-2); display: flex; align-items: center; gap: 4px; margin-bottom: 4px; }
 .perf-note { font-size: var(--fs-12); color: var(--text-2); line-height: 1.55; }
+
+/* bot vs SPY and 60/40 over the same dates */
+.bench { display: grid; gap: 10px; padding: 14px 16px; background: var(--raise); border: 1px solid var(--line); border-top: 2px solid var(--accent-strong); }
+.bench-head { display: grid; gap: 4px; }
+.bench-head h3 { font-size: var(--fs-13); font-weight: 500; color: var(--text-2); display: flex; align-items: center; gap: 4px; }
+.bench-head p { font-size: var(--fs-13); color: var(--text-2); line-height: 1.5; }
+.bench-head b { font-weight: 500; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.bench-head b.up { color: var(--up); }
+.bench-head b.down { color: var(--down); }
+.bench-scroll { overflow-x: auto; }
+.bench-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: var(--fs-13); }
+.bench-table th, .bench-table td { padding: 9px 10px; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bench-table thead th { border-top: 0; padding-top: 2px; font: 500 var(--fs-11)/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); }
+.bench-table thead th:first-child, .bench-table tbody th { text-align: left; }
+.bench-table tbody th { font-weight: 400; color: var(--text-2); }
+.bench-table tbody th i { width: 8px; height: 8px; display: inline-block; margin-right: 8px; vertical-align: 1px; }
+.bench-table td { font-family: var(--font-mono); color: var(--text-1); }
+.bench-table tr.me th { color: var(--text-1); font-weight: 500; }
+.bench-table .up { color: var(--up); }
+.bench-table .down { color: var(--down); }
 .live-tiles { padding: 8px 22px 16px; }
 @media (max-width: 900px) { .perf-facts { grid-template-columns: 1fr; } .live-tiles { padding: 6px 12px 12px; } }
 

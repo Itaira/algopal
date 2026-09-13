@@ -6,8 +6,10 @@ import asyncio
 import logging
 from datetime import UTC, datetime
 
+import numpy as np
 import pandas as pd
 
+from ..backtest import cash as cash_yield
 from ..broker.sim import SimBroker
 from ..risk.circuit_breaker import CircuitBreaker, Decision, PortfolioState
 from ..risk.profile import RiskProfile
@@ -234,6 +236,10 @@ class Orchestrator:
                 log.warning("quote refresh failed: %s", e)
         for f in fills:
             self.repo.add_log("manager", f"{f.role.upper()} {f.request.side} {f.filled_qty} {f.request.symbol} @ {f.filled_price:.2f}")
+        if isinstance(self.broker, SimBroker):
+            credited = self.broker.accrue_interest()
+            if credited > 0:
+                self.repo.add_log("manager", f"cash interest {credited:,.2f} at {self.broker.cash_yield:.2%} a year")
         acct = await self.broker.get_account()
         self.equity, self.cash = float(acct.equity), float(acct.cash)
         await self.refresh_regime()
@@ -271,6 +277,11 @@ class Orchestrator:
                                           mom12=float(close / spy["close"].iloc[-253] - 1), risk_on=self.regime_on)
         except Exception as e:  # noqa: BLE001
             log.warning("regime refresh failed: %s", e)
+        if isinstance(self.broker, SimBroker) and self.settings.cash_yield_history:
+            # idle cash earns the current 13-week T-bill yield; keep the configured rate if it is unavailable
+            rate = await asyncio.get_event_loop().run_in_executor(None, cash_yield.latest_rate, self.provider)
+            if rate is not None:
+                self.broker.cash_yield = rate
         self._last_regime = now
 
     # ---- controls ----
@@ -342,7 +353,9 @@ class Orchestrator:
         d = self.last_decision
         return dict(mode=self.settings.mode_label, broker=self.settings.broker, equity=self.equity, cash=self.cash,
                     drawdown=d.drawdown, day_pnl_pct=d.day_pnl_pct, halted=self.manual_halt or d.halt,
-                    manual_halt=self.manual_halt, standby=self.standby, breaker=dict(allowed=d.allowed, halt=d.halt,
+                    manual_halt=self.manual_halt, standby=self.standby,
+                    cash_interest=dict(earned=getattr(self.broker, "interest_earned", 0.0),
+                                       rate=getattr(self.broker, "cash_yield", 0.0)), breaker=dict(allowed=d.allowed, halt=d.halt,
                                                               size_multiplier=d.size_multiplier, reasons=d.reasons),
                     regime_on=self.regime_on, regime=self.regime_detail, profile=self.profile.to_dict(),
                     allocations=self.allocations, market_open=is_market_open(), market=market_clock(),

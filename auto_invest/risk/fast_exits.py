@@ -6,7 +6,6 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from ..data.indicators import atr
 
 
 @dataclass
@@ -40,7 +39,9 @@ def evaluate(plan: dict, entry: float, stop: float, qty: int, initial_risk: floa
         acts.append(ExitAction("stop", f"breakeven +{be:g}R", new_stop=entry))
     k = plan.get("trail_atr_k")
     if k and hist is not None and len(hist) >= int(plan.get("trail_atr_len", 14)) + 1:
-        a = atr(hist, int(plan.get("trail_atr_len", 14))).iloc[-1]
+        from ..strategies import features as F
+
+        a = F.last(hist, "atr", int(plan.get("trail_atr_len", 14)))
         if a == a and a > 0:
             trail = max(highest, high) - float(k) * float(a)
             if trail > stop:

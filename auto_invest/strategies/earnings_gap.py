@@ -18,8 +18,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data.indicators import atr
 from ..risk.stops import chandelier_stop, initial_stop
+from . import features as F
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, last_ts
 from .registry import register
 
@@ -74,7 +74,7 @@ class EarningsGap(Strategy):
         stop = initial_stop(c, 0.0, structure_low=lo - 0.01, k=0.0)
         if stop >= c:
             return None
-        atr_val = atr(df, int(p["atr_len"])).iloc[-1]
+        atr_val = F.last(df, "atr", int(p["atr_len"]))
         return Signal(self.key, sym, last_ts(df), entry_price=c, stop=stop, entry_type="market", target=None,
                       strength=min(1.0, gap / 0.10), hold_max_bars=int(p["max_hold_bars"]),
                       meta={"gap": gap, "rvol": rvol, "day_low": lo,
@@ -94,7 +94,7 @@ class EarningsGap(Strategy):
     def manage(self, pos: PositionView, df: pd.DataFrame, ctx: Context) -> ExitInstruction | None:
         p = self.params
         new_stop = None
-        a = atr(df, int(p["atr_len"])).iloc[-1] if len(df) >= int(p["atr_len"]) else np.nan
+        a = F.last(df, "atr", int(p["atr_len"])) if len(df) >= int(p["atr_len"]) else np.nan
         if np.isfinite(a):
             new_stop = chandelier_stop(max(pos.highest, float(df["high"].iloc[-1])), float(a),
                                        float(p["trail_atr"]))

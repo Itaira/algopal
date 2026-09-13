@@ -38,7 +38,9 @@ run.py ─► auto_invest.app.create_app()
 5. **ManagerLoop** refreshes quotes every minute, pushes them into SimBroker (stops/targets evaluated),
    evaluates the breaker, writes equity snapshots.
 6. **StrategyAgent.manage_positions** calls `strategy.manage(position, bars, ctx)` every cycle: trailing
-   stops (chandelier), breakeven, time stops, signal exits, MOC for intraday.
+   stops (chandelier, from the highest high since the entry bar), breakeven, time stops, signal exits, MOC for
+   intraday. A daily bot's exit decided outside market hours is queued and executes at the next open, as in the
+   backtester.
 
 ## Fast intraday layer (v2)
 
@@ -59,10 +61,18 @@ run.py ─► auto_invest.app.create_app()
 ## Timing rules
 
 - Daily strategies see **completed** daily bars only (today's partial bar is dropped while the market
-  is open). Default `DAILY_EXECUTION=next_open`: signals are computed after the close and executed at
+  is open), exactly the last 504 of them, the backtester's window. Default `DAILY_EXECUTION=next_open`: signals are computed after the close and executed at
   the next open. `immediate` executes at the current quote during market hours (demo-friendly).
-- Intraday (5-min) strategies run every 60 s during market hours and flatten at 15:55 ET.
-- Market hours: NYSE 9:30–16:00 ET, weekdays (holidays not modelled in v1).
+- Intraday (5-min) strategies run every 60 s during market hours and flatten 5 minutes before the close
+  (15:55 ET, 12:55 on early-close days); fast agents stop new entries 15 minutes before the close and working
+  buy-stops are cancelled 30 minutes before it.
+- Market hours come from the NYSE exchange calendar (`auto_invest/market_calendar.py`, backed by
+  `exchange_calendars` XNYS): exchange holidays have no session (no signals, no "after the close" run, the next
+  open skips them) and early closes end at 13:00 ET. The dashboard clock shows `holiday` / `early_close` flags.
+- Intraday backtests keep only bars inside regular sessions (holidays and bars after an early close are
+  dropped) and flatten `exit_at_close` positions on the last bar before the calendar close.
+- Time comes from `auto_invest/clock.py` (`clock.now()`); tests and the replay harness freeze it to run the
+  real agents at a historical moment.
 
 ## Agent supervision
 
@@ -77,6 +87,27 @@ SQLite (`data/auto_invest.db`, WAL). Tables: bars, universe, watchlist, news, si
 equity_snapshots, agent_runs, agent_logs, settings, forecasts, backtests. Runtime settings (risk profile,
 allocations, enabled agents, manual halt, SimBroker cash) live in `settings` and survive restarts.
 
+## Backtest engine speed
+
+Strategies read indicators through `strategies/features.py` (`F.last(df, "atr", 14)`). Live that computes on the
+agent's window as before; in a backtest the engine binds each 504-bar window it hands out to the symbol's
+`SymbolFeatures`, which computes every indicator once over the whole history and answers by position. The engine
+also looks bars up by position (numpy arrays, dicts) instead of pandas `loc`/`asof`. `BacktestEngine(...,
+precompute=False)` keeps the old recompute-every-window path as the reference: `tests/test_features.py` requires
+identical trades and equity for every daily bot. On the fixed 80-stock sample (5 years, anomaly scanner 6), one
+process, 2026-09-13: identical trades and equity for all 8 daily bots, 920 s → 37 s in total.
+
+| Bot | Before | After |
+|---|---|---|
+| candle_confluence | 530 s | 4.4 s |
+| anomaly_scanner (anomaly detection scoring dominates) | 115 s | 19.6 s |
+| ttm_squeeze | 109 s | 2.3 s |
+| rsi2_reversion | 90 s | 2.9 s |
+| donchian_breakout | 62 s | 1.8 s |
+| xs_momentum | 8.1 s | 1.7 s |
+| earnings_gap | 4.8 s | 4.0 s |
+| regime_etf | 1.8 s | 0.1 s |
+
 ## Error handling
 
 - Data failures: cached bars are used; strategies skip symbols without enough history.
@@ -90,4 +121,6 @@ allocations, enabled agents, manual halt, SimBroker cash) live in `settings` and
 providers, risk engine, SimBroker fills/brackets/restarts, backtester semantics, every strategy (fire and
 no-fire cases plus backtest smoke), sentiment (rule + fake Claude client + fallback), forecasting, agents
 (scanner, research, strategy entry/manage, breaker, kill/resume, persistence), API and WebSocket, and the
-IBKR adapter against a fake IB object. Run `uv run pytest -q`.
+IBKR adapter against a fake IB object, and backtest-vs-live parity: the live agent replayed through the
+SimBroker must make the backtester's trades (`backtest/replay.py`, see
+[strategies.md](strategies.md#backtest-vs-live-parity)). Run `uv run pytest -q`.

@@ -147,10 +147,59 @@ Stops are evaluated on bar lows, so on 5-minute bars tight stops are hit more of
   give any intraday agent more capital until its live paper expectancy after costs is positive over ≥ 200
   trades.
 
+## Backtest vs live (parity)
+
+The backtester (`backtest/engine.py`) and the live `StrategyAgent` are separate code paths. `backtest/replay.py`
+replays the real live agent over historical daily bars, one session at a time with a frozen clock
+(`auto_invest/clock.py`), through a real SimBroker: at 09:31 queued exits and entries execute at the open, during the
+session buy-stops trigger and the SimBroker checks every stop and target on the day's bar, at 16:05 the agent manages
+positions on the completed bar and computes the next signals. `tests/test_parity.py` requires identical trades
+(symbol, entry and exit day, quantity, entry and exit price, P&L after costs, exit reason) and the same equity curve
+for rsi2_reversion, donchian_breakout, candle_confluence, ttm_squeeze, xs_momentum and regime_etf on synthetic data;
+`python -m auto_invest.backtest parity [--strategy k --symbols 20 --years 3]` does the same on real bars and writes
+`reports/parity.json`.
+
+Divergences the replay found (2026-09-13) and how they were resolved, the live agent being the reference unless a
+broker could not do what it did:
+
+| Divergence | Before | Now (both paths) |
+|---|---|---|
+| Regime gate | Backtests: SPY 12-month return > 0%. Live: > 4.5% T-bill hurdle | The live rule (`regime_etf.regime_series`) everywhere |
+| Exits decided after the close (signal exits, time stops) | Live SimBroker filled them at the close, after hours; the backtest used the next open for signal exits and the bar's close for time stops | Daily bots queue them and exit at the next open (a broker would not fill a market order after the close) |
+| Management on the entry bar | Backtest skipped `manage()`, trailing and the entry bar's high; live managed after the entry day's close | Managed on the entry bar in both |
+| Stop and target fills on a bar | Backtest: stop at the stop, but at the close on the entry bar; SimBroker: at the close whenever the low went through, target always at the level | One rule (`broker/fills.py`): the level, or the open on a gap; stop first when both are hit; only the stop on the entry bar |
+| Sizing equity at the open | Backtest marked open positions at that day's close (look-ahead) | Marked at the open, as the live agent sees it |
+| Size and R of a buy-stop gapping above its trigger | Backtest sized at the fill; live at the trigger | The trigger (the live agent's reference price) |
+| Highest high for trailing stops | Live used the stored high (only saved when the stop moved) and the last bar | Highest high since the entry bar, from the bars |
+| Signal window | Live 2 calendar years (~502 bars) vs backtest 504 bars: long EMAs differ | Live trims to the backtester's 504 completed bars |
+| Daily buy-stops | Live cancelled them at 15:30 like intraday orders | Day orders valid for the whole session, cancelled after the close |
+| Stop raised above the last price after the close | Live clamped it to 0.1% under the price | Clamped only during the session; after the close it is set as computed and fills at the next open, as in the backtester |
+| Realized P&L | Live excluded commissions (win rate, profit factor and half-Kelly counted small losers as winners) | After both commissions |
+| Costs | The SimBroker ignored `SLIPPAGE_PCT` / `COMMISSION_*` settings (same defaults) | Built from the same settings as the backtester |
+| Order at the open | Backtest entered before it executed queued exits (less cash for new positions) | Queued exits first, then entries, as live |
+| Entries allowed per signal run (`ctx.max_new`) | Backtest told strategies 5 even with fewer free slots, so ranking bots (xs_momentum) picked a different subset | min(5, free position slots), as live (found on real bars) |
+
+Before these fixes every one of the 382 trades in the synthetic replay differed (at least by the commissions); after
+them all match. On real bars (`parity`, 20-stock sample, 3 years, all 8 daily bots, 823 trades) the last two rows
+were found after the synthetic test passed: xs_momentum then had 13 differing trades, now 0.
+
+Intended differences (live-only portfolio guards, neutral in the replay and absent from backtests): the circuit breaker
+(drawdown ladder, daily loss, losing streak), sector and correlation caps, the news veto and sentiment sizing tilt,
+half-Kelly sizing, the per-bot 10% drawdown pause and capital slices (a backtest gives one bot the whole account),
+earnings-date filters (no history of earnings dates), and fills from real quotes instead of daily bars. When cash runs
+out, the live agent caps an order at the bot's free capital and the broker rejects one it cannot pay, while the
+backtester buys as many shares as the cash allows. Intraday
+bots are not covered by the replay: live they act on each completed 1-minute bar from the stream.
+
 ## Adding a strategy
 
 1. Subclass `Strategy` in a new module; set `key`, `name`, `timeframe`, `default_weight`, `evidence`,
    `doc_ref`, `warmup_bars`; implement `signals()` and `manage()` with parameters in `default_params()`.
+   Read indicators through `strategies/features.py` (`F.last(df, "atr", 14)`, `F.last(df, "sma", "close", 200,
+   back=1)`), not by computing them on `df`: live that is the same computation, in a backtest it is read from a
+   per-symbol cache computed once. Add new indicators to `FEATURES` only if their value does not depend on where the
+   504-bar window starts (rolling windows, short Wilder/EMA periods); compute long EMAs on the window directly.
+   `tests/test_features.py` must still show identical backtests with and without the cache.
 2. Decorate with `@register` and add the module name to `registry._load_all`.
 3. Add fire / no-fire tests on synthetic bars plus a backtest smoke test (see `tests/test_strategies_*.py`).
 4. Backtest: `python -m auto_invest.backtest run --strategy <key>`; review with the vendored
@@ -159,22 +208,53 @@ Stops are evaluated on bar lows, so on 5-minute bars tight stops are hit more of
 
 ## Backtest results (real data, yfinance)
 
-Generated by `python -m auto_invest.backtest run --strategy <key> --years 5` on 2026-09-13 (anomaly scanner: 6 years,
-the first is learning) with the moderate profile (1% risk per trade, max 10 positions, 7.5% max notional per name),
-0.05% slippage + $0.005/share, next-open execution, on a seeded random 80-stock sample of each strategy's universe
-(`representative_sample`; before 2026-09-13 it was the alphabetically first 80, mostly A and B names) with full
-history (the cache backfill fix) and the live agent's 2-year signal window. "Sharpe, 2nd sample" is the same bot on
-80 different stocks: the gap between the two columns shows how much one sample can mislead. Universe = today's S&P
-500 constituents + ETFs (survivorship bias). Returns are on the whole $100k account, so they look small: the risk rules
-keep most equity in cash. Read Sharpe, drawdown, profit factor and trade count, not CAGR. Descriptive, not predictive.
+Every backtest also reports (`auto_invest/backtest/benchmark.py`, `cash.py`):
 
-| Strategy | Trades | Win % | Profit factor | Avg R | Sharpe | Sharpe, 2nd sample | Max DD | Total return | MC p95 DD | Walk-forward OOS years (+/−) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| regime_etf | 37 | 51% | 3.39 | 0.49 | 1.05 | n/a (SPY, QQQ only) | -1.6% | +7.8% | -0.5% | 2/0 |
-| xs_momentum | 216 | 41% | 2.01 | 0.40 | 1.03 | 0.63 | -6.5% | +39.9% | -2.3% | 2/0 |
-| rsi2_reversion | 1320 | 60% | 1.08 | 0.01 | 0.29 | 0.58 | -10.4% | +9.6% | -4.6% | 2/0 |
-| donchian_breakout | 496 | 38% | 1.20 | 0.07 | 0.43 | 0.88 | -11.7% | +19.0% | -4.9% | 2/0 |
-| earnings_gap | 41 | 24% | 0.63 | -0.33 | -0.46 | 0.02 | -5.5% | -3.7% | -2.6% | 0/2 |
-| ttm_squeeze | 255 | 36% | 1.51 | 0.17 | 0.76 | 0.22 | -7.4% | +21.4% | -2.7% | 2/0 |
-| candle_confluence | 891 | 35% | 1.24 | 0.13 | 0.76 | 0.72 | -10.4% | +34.5% | -4.6% | 2/0 |
-| anomaly_scanner | 345 | 41% | 1.14 | 0.08 | 0.29 | n/a | -6.2% | +8.7% | -3.7% | 3/0 |
+- **Cash interest.** Idle cash earns the 13-week T-bill yield of each day (Yahoo `^IRX`, about 0% in 2021 and 5% in
+  2023; constant `CASH_YIELD` when the history is unavailable), compounded per calendar day. Metrics:
+  `interest_earned`, `interest_return`, `total_return_ex_interest` (what trading alone added) and `cash_yield_avg`.
+  Sharpe and Sortino are computed on returns in excess of that same T-bill rate (the textbook definition), so interest
+  on idle cash does not show up as skill; the optimizer and the benchmarks use the same convention.
+- **Benchmarks on the same dates.** SPY bought at the first close and held, and 60/40 SPY/AGG rebalanced at each new
+  month, both frictionless with dividends. `benchmarks.spy` / `benchmarks.sixty_forty` hold their total return, CAGR,
+  Sharpe, max drawdown and return per drawdown (CAGR / |max DD|, the Calmar ratio), plus the bot's `excess_return`
+  over each; `benchmarks.bot` has the bot's own values on the same convention. Intraday bots are compared on
+  end-of-day values.
+
+Generated by `python -m auto_invest.backtest run --strategy <key> --years 5` on 2026-09-13 after the Phase 0 fixes
+(anomaly scanner: 6 years, the first is learning), window 2021-09-15 to 2026-09-11, with the moderate profile (1% risk
+per trade, max 10 positions, 7.5% max notional per name), 0.05% slippage + $0.005/share, next-open execution, the
+live regime rule (SPY above its 200-day SMA and 12-month return above 4.5%), idle cash at the daily 13-week T-bill
+yield (3.7% a year on average over the window), on a seeded random 80-stock sample of each strategy's universe
+(`representative_sample`) with full history and the live agent's 504-bar signal window. "Sharpe, 2nd sample" is the
+same bot on 80 different stocks (seed 29). Sharpe is on returns above the T-bill rate. Universe = today's S&P 500
+constituents + ETFs (survivorship bias). Returns are on the whole $100k account; the risk rules keep most of it in
+cash, which now earns interest ("of which cash interest"). SPY and 60/40 are measured over exactly the same dates
+(SPY: +82.6%, 12.9% a year, max drawdown −24.5%, Sharpe 0.57, return/DD 0.53; 60/40 SPY/AGG: +43.5%, 7.5% a year,
+−20.7%, Sharpe 0.37, return/DD 0.36). Descriptive, not predictive.
+
+| Strategy | Trades | Win % | Profit factor | Avg R | Sharpe | Sharpe, 2nd sample | Max DD | Total return | of which cash interest | Excess vs SPY | Excess vs 60/40 | Return/DD (SPY 0.53) | MC p95 DD | Walk-forward OOS years (+/−) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| regime_etf | 39 | 49% | 3.30 | 0.47 | 0.81 | n/a (SPY, QQQ only) | -1.0% | +27.5% | +19.0% | -55.1% | -16.0% | 5.02 | -0.5% | 2/0 |
+| xs_momentum | 218 | 38% | 1.86 | 0.36 | 0.74 | 0.80 | -5.8% | +52.3% | +15.8% | -30.3% | +8.8% | 1.51 | -2.4% | 2/0 |
+| rsi2_reversion | 1341 | 62% | 1.11 | 0.02 | 0.21 | 0.37 | -8.3% | +28.2% | +13.7% | -54.4% | -15.3% | 0.62 | -4.1% | 2/0 |
+| donchian_breakout | 497 | 38% | 1.21 | 0.07 | 0.20 | 0.68 | -11.4% | +29.2% | +8.4% | -53.4% | -14.3% | 0.46 | -4.8% | 2/0 |
+| earnings_gap | 41 | 24% | 0.61 | -0.33 | -0.56 | -0.01 | -1.5% | +15.0% | +19.4% | -67.6% | -28.5% | 1.86 | -2.7% | 2/0 |
+| ttm_squeeze | 255 | 36% | 1.55 | 0.19 | 0.61 | 0.07 | -6.5% | +40.3% | +15.7% | -42.3% | -3.2% | 1.09 | -2.6% | 2/0 |
+| candle_confluence | 883 | 36% | 1.23 | 0.16 | 0.48 | 0.33 | -8.6% | +44.5% | +10.3% | -38.1% | +1.0% | 0.89 | -4.6% | 2/0 |
+| anomaly_scanner (6 years; SPY +144%) | 341 | 41% | 1.14 | 0.08 | 0.11 | n/a | -5.7% | +23.7% | +14.5% | -120.3% | -47.3% | 0.64 (SPY 0.66) | -3.7% | 3/0 |
+
+Reading it against the market:
+
+- **Nothing beats holding SPY on return.** Every bot trails SPY by 30 to 68 points over the same five years; only
+  xs_momentum (+8.8) and candle_confluence (+1.0) beat a 60/40 portfolio.
+- **Return per unit of drawdown flatters cash.** Most bots beat SPY's 0.53 because they hold little stock and earn
+  T-bill interest. earnings_gap scores 1.86 while its trades lost money (+15.0% total, +19.4% from interest). Judge the
+  trading with Sharpe above T-bills: regime_etf 0.81, xs_momentum 0.74 and ttm_squeeze 0.61 beat SPY's 0.57 on this
+  sample; on the second sample only xs_momentum (0.80) and donchian_breakout (0.68) do.
+- **Interest is a large share of the totals.** Before cash earned interest the table showed −3.7% to +39.9%;
+  now 8 to 19 points of each total come from T-bills. Walk-forward years include interest, so they look better than
+  the trading alone (earnings_gap went from 0/2 to 2/0 on interest only).
+- Compared with the table this replaces (0% cash, a 0% regime hurdle and the pre-parity engine), trade counts moved by
+  a few percent (the 4.5% T-bill regime gate, next-open time stops, entry-bar management) and Sharpe fell for most bots
+  because it is now measured above the T-bill rate.

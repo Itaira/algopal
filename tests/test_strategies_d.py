@@ -6,6 +6,7 @@ import pandas as pd
 
 from auto_invest.backtest.engine import BacktestEngine
 from auto_invest.data.fake_provider import FakeProvider
+from auto_invest.market_calendar import regular_session_mask
 from auto_invest.risk.profile import RiskProfile
 from auto_invest.strategies.base import Context, PositionView
 from auto_invest.strategies.last30_momentum import Last30Momentum
@@ -254,8 +255,8 @@ def test_registered_on_import():
 
 
 def test_smoke_backtests_run():
-    intra = FakeProvider(seed=1).get_intraday(["SPY", "QQQ"], "1m", days=6)
+    intra = FakeProvider(seed=1).get_intraday(["SPY", "QQQ"], "1m", days=7)  # 7 weekdays: one may be a holiday
     for strat in (ORBv2(), NoiseBandMomentum(), Last30Momentum()):
         rep = BacktestEngine(strat, intra, RiskProfile.from_name("moderate")).run()
-        assert len(rep.equity) == BARS * 6 and np.isfinite(rep.equity.iloc[-1]), strat.key
+        assert len(rep.equity) == int(regular_session_mask(intra["SPY"].index).sum()) and np.isfinite(rep.equity.iloc[-1]), strat.key
         assert rep.config["timeframe"] == "1m"

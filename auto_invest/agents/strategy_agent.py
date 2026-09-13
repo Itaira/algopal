@@ -2,10 +2,10 @@
 through the Broker and manages open positions (trailing stops, time stops, signal exits, MOC)."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pandas as pd
 
+from .. import clock
+from ..backtest.engine import LIVE_DAILY_BARS
 from ..broker.base import BrokerError, OrderRequest
 from ..risk import fast_exits
 from ..risk.sizing import kelly_from_trades, size_position
@@ -30,6 +30,7 @@ class StrategyAgent(BaseAgent):
         self.fast = fast
         self.marks: dict[str, pd.Timestamp] = {}     # last bar ts per symbol already evaluated (fast agents)
         self.day_blocked: str | None = None          # session date when the per-agent daily loss cap tripped
+        self.deferred: dict[str, str] = {}           # daily exits decided outside market hours: symbol -> reason
 
     # ---- capital ----
     @property
@@ -81,18 +82,21 @@ class StrategyAgent(BaseAgent):
         if self.strategy.timeframe == "5m":
             bars = self.orch.provider.get_intraday(symbols, interval="5m", days=20)
         else:
-            bars = self.orch.provider.get_daily(symbols, years=2)
+            bars = self.orch.provider.get_daily(symbols, years=3)
             if is_market_open():
                 # drop today's partial bar: strategies see completed bars only
                 today = pd.Timestamp(session_date()).tz_localize("UTC")
                 bars = {s: df[df.index.normalize() < today] for s, df in bars.items()}
+            # exactly the backtester's window: the last LIVE_DAILY_BARS completed bars (a 2-year calendar slice is
+            # ~502 bars, and long EMAs depend on where the window starts)
+            bars = {s: df.iloc[-LIVE_DAILY_BARS:] for s, df in bars.items() if df is not None}
         self.bars = {s: df for s, df in bars.items() if df is not None and len(df) >= self.strategy.warmup_bars}
         return self.bars
 
     def context(self) -> Context:
         held = {p["symbol"] for p in self.repo.open_positions(self.strategy.key)}
         room = max(0, self.orch.profile.max_positions - len(self.repo.open_positions()))
-        return Context(regime_on=self.orch.regime_on, now=pd.Timestamp(datetime.now(UTC)), equity=self.orch.equity,
+        return Context(regime_on=self.orch.regime_on, now=pd.Timestamp(clock.now()), equity=self.orch.equity,
                        held=held, max_new=min(room, 5), sentiment=self.orch.sentiment,
                        earnings_within=self.orch.earnings_within, sector=self.orch.sector_of)
 
@@ -241,7 +245,7 @@ class StrategyAgent(BaseAgent):
                                  "initial_risk": entry - sig.stop, "signal_ts": str(sig.ts),
                                  "timeframe": self.strategy.timeframe, "exit_plan": sig.exit_plan(),
                                  "entry_valid_bars": sig.meta.get("entry_valid_bars"),
-                                 "created_at": datetime.now(UTC).isoformat()})
+                                 "created_at": clock.now().isoformat()})
         try:
             order = await self.orch.broker.submit_bracket(req)
         except BrokerError as e:
@@ -262,9 +266,13 @@ class StrategyAgent(BaseAgent):
             opened = pd.Timestamp(p["opened"]).tz_localize("UTC") if pd.Timestamp(p["opened"]).tzinfo is None else pd.Timestamp(p["opened"])
             bars_held = int((df.index > opened).sum())
             meta = p.get("meta") or {}
+            # highest high since the entry bar (the backtester's rule), so trailing stops do not depend on the broker
+            # having persisted every intraday high
+            since = df["high"][df.index >= self._bar_start(df, opened)]
+            highest = max(p.get("highest") or p["avg_price"], float(since.max()) if len(since) else 0.0)
             view = PositionView(symbol=p["symbol"], strategy=self.strategy.key, qty=p["qty"], avg_price=p["avg_price"],
                                 stop=p["stop"], target=p["target"], opened=opened, bars_held=bars_held,
-                                highest=max(p.get("highest") or 0.0, float(df["high"].iloc[-1])), meta=meta)
+                                highest=highest, meta=meta)
             plan = meta.get("exit_plan") or {"hold_max_bars": meta.get("hold_max_bars")}
             initial_risk = float(meta.get("initial_risk") or max(p["avg_price"] - p["stop"], 1e-9))
             partial_done = bool(meta.get("partials"))
@@ -282,7 +290,7 @@ class StrategyAgent(BaseAgent):
                         await self.orch.broker.update_stop(p["symbol"], float(act.new_stop))
                         p["stop"] = float(act.new_stop)
                 elif act.kind == "stop" and act.new_stop is not None and act.new_stop > p["stop"]:
-                    new_stop = float(min(act.new_stop, self.orch.price(p["symbol"], p["avg_price"]) * 0.999))
+                    new_stop = self._cap_stop(p, act.new_stop)
                     if new_stop > p["stop"]:
                         await self.orch.broker.update_stop(p["symbol"], new_stop)
                         self.log(f"{p['symbol']} stop -> {new_stop:.2f} ({act.reason})")
@@ -306,14 +314,38 @@ class StrategyAgent(BaseAgent):
                 await self._exit(p, instr.reason)
                 n += 1
             elif instr.new_stop is not None and instr.new_stop > p["stop"]:
-                new_stop = float(min(instr.new_stop, self.orch.price(p["symbol"], p["avg_price"]) * 0.999))
+                new_stop = self._cap_stop(p, instr.new_stop)
                 if new_stop > p["stop"]:
                     await self.orch.broker.update_stop(p["symbol"], new_stop)
                     self.log(f"{p['symbol']} stop raised {p['stop']:.2f} -> {new_stop:.2f} ({instr.reason})")
                     n += 1
         return n
 
+    def _cap_stop(self, p: dict, new_stop: float) -> float:
+        """During the session a raised stop stays just under the market (a sell stop above the price would fill at
+        once). After the close a daily bot's stop is set as computed: if it is above the last price, the position
+        leaves at the next open, which is how the backtester fills a stop the open gaps through."""
+        if self.strategy.timeframe == "daily" and not is_market_open():
+            return float(new_stop)
+        return float(min(new_stop, self.orch.price(p["symbol"], p["avg_price"]) * 0.999))
+
+    def _bar_start(self, df: pd.DataFrame, opened: pd.Timestamp) -> pd.Timestamp:
+        """Start of the bar the entry filled in: the session date for daily bars, else the last bar starting at or
+        before the fill."""
+        if self.strategy.timeframe == "daily":
+            return pd.Timestamp(opened.tz_convert("America/New_York").date()).tz_localize("UTC")
+        before = df.index[df.index <= opened]
+        return before[-1] if len(before) else opened
+
     async def _exit(self, p: dict, reason: str):
+        if self.strategy.timeframe == "daily" and not is_market_open():
+            # a decision from a completed daily bar executes at the next open, as in the backtester (a broker would
+            # not fill a market order after the close)
+            if self.deferred.get(p["symbol"]) != reason:
+                self.deferred[p["symbol"]] = reason
+                self.log(f"EXIT {p['symbol']} queued for the open ({reason})")
+            return
+        self.deferred.pop(p["symbol"], None)
         try:
             o = await self.orch.broker.submit_exit(p["symbol"], p["qty"], reason)
             self.log(f"EXIT {p['symbol']} x{p['qty']} @ {o.filled_price:.2f} ({reason})")

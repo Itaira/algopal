@@ -17,16 +17,18 @@ from ..data.universe import load_universe, representative_sample
 from ..risk.profile import RiskProfile
 from ..store.repo import Repo
 from ..strategies.registry import all_strategies, get_strategy
-from . import monte_carlo, walk_forward
+from . import benchmark, cash, monte_carlo, walk_forward
 from .engine import BacktestEngine, default_window
 
 log = logging.getLogger("backtest")
 
 
 def regime_series(spy: pd.DataFrame) -> pd.Series:
-    from ..data.indicators import sma
+    """The live orchestrator's risk-on flag (strategies/regime_etf.py): SPY above its 200-day SMA and its 12-month
+    return above the T-bill hurdle. Before 2026-09-13 backtests used a 0% hurdle while the live engine used 4.5%."""
+    from ..strategies.regime_etf import regime_series as live_regime
 
-    return (spy["close"] > sma(spy["close"], 200)) & (spy["close"].pct_change(252) > 0)
+    return live_regime(spy)
 
 
 def parse_params(text: str | None) -> dict:
@@ -63,13 +65,23 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     spy = bars.get("SPY")
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
+    rates = cash.cash_yield_for(provider, years if strat.timeframe == "daily" else 1, settings.cash_yield,
+                                history=settings.cash_yield_history and not isinstance(provider, FakeProvider))
     veto = AnomalyVeto(anomaly_veto) if anomaly_veto is not None and strat.timeframe == "daily" else None
     pcfg = ProtectionConfig.from_spec(protections)
     prot = Protections(pcfg) if pcfg.active else None
     rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
                          commission=settings.commission_per_share, min_commission=settings.min_commission,
-                         entry_filter=veto, protections=prot).run()
+                         entry_filter=veto, protections=prot, cash_yield=rates).run()
     payload = rep.to_dict()
+    try:
+        bar = None if strat.timeframe == "daily" else pd.Timedelta(minutes=int((interval or strat.timeframe).rstrip("m")))
+        bench, curves = benchmark.for_backtest(rep.equity, provider, years if bar is None else 1, bar, rf=rep.rf)
+        payload["benchmarks"] = bench
+        payload["metrics"]["return_per_dd"] = bench["bot"]["return_per_dd"]
+        payload["benchmark_equity"] = {k: rep.points(v) for k, v in curves.items()}
+    except Exception as e:  # noqa: BLE001
+        log.warning("%s: benchmarks unavailable: %s", key, e)
     if veto is not None:
         payload["anomaly_veto"] = veto.summary()
     if prot is not None:
@@ -82,7 +94,9 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
                  oos_return=float(rep.equity.iloc[te.stop - 1] / rep.equity.iloc[te.start] - 1))
             for _, te in folds if te.stop - 1 < len(rep.equity)]
     payload["note"] = (f"Universe is today's constituents (survivorship bias). Costs: {settings.slippage_pct:.2%} slippage "
-                       f"+ ${settings.commission_per_share}/share (min ${settings.min_commission}). Descriptive, not a forecast.")
+                       f"+ ${settings.commission_per_share}/share (min ${settings.min_commission}). Idle cash earns "
+                       f"interest ({cash.describe(rates)}; {rep.metrics['interest_earned']:,.0f} in total). "
+                       f"Descriptive, not a forecast.")
     if strat.timeframe != "daily":
         trades = rep.trades
         if len(trades):
@@ -129,6 +143,40 @@ def run_bias(provider, strategy: str = "all", n_dates: int = 60) -> dict:
     return report
 
 
+def run_parity(provider, strategy: str = "all", n_symbols: int = 20, years: int = 3) -> dict:
+    """Replay the live StrategyAgent over real daily bars and compare its trades with the backtester's
+    (backtest/replay.py). Costs, cash yield and profile as in `run`, with the live-only guards neutral."""
+    import time as _time
+    from dataclasses import replace
+
+    from .replay import LiveReplay, compare
+
+    settings = get_settings()
+    uni = [u["symbol"] for u in load_universe(settings.data_dir)]
+    keys = [k for k in all_strategies() if get_strategy(k).timeframe == "daily"] if strategy == "all" else [strategy]
+    profile = replace(RiskProfile.from_name(settings.risk_profile), kelly_cap=False, sentiment_veto=False)
+    spy = provider.get_daily(["SPY"], years=years)["SPY"]
+    regime = regime_series(spy)
+    costs = dict(slippage=settings.slippage_pct, commission=settings.commission_per_share,
+                 min_commission=settings.min_commission, cash_yield=settings.cash_yield)
+    out = {}
+    for k in keys:
+        syms = representative_sample(get_strategy(k).universe(uni), n_symbols)
+        bars = provider.get_daily(syms, years=years)
+        t0 = _time.time()
+        eng = BacktestEngine(get_strategy(k), bars, profile, regime=regime, **costs).run()
+        rep = LiveReplay(get_strategy(k), bars, profile, regime=regime, **costs)
+        live = rep.run()
+        diffs = compare(eng.trades, live, eng.trades, rep.open_positions())
+        n = int((eng.trades["reason"] != "end").sum()) if len(eng.trades) else 0
+        out[k] = dict(trades=n, live_trades=len(live), differences=diffs, seconds=round(_time.time() - t0, 1))
+        log.info("%s: %d backtest trades, %d live trades, %d differences (%.0fs)%s", k, n, len(live), len(diffs),
+                 _time.time() - t0, "".join(f"\n  {d}" for d in diffs[:10]))
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/parity.json").write_text(json.dumps(out, default=str, indent=1))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="auto_invest.backtest")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -150,6 +198,10 @@ def main(argv=None):
     b = sub.add_parser("bias", help="look-ahead and warm-up bias checks (after freqtrade's analysis tools)")
     b.add_argument("--strategy", default="all")
     b.add_argument("--dates", type=int, default=60)
+    pp = sub.add_parser("parity", help="replay the live agent over real bars and compare trades with the backtester")
+    pp.add_argument("--strategy", default="all")
+    pp.add_argument("--symbols", type=int, default=20, help="size of the representative sample")
+    pp.add_argument("--years", type=int, default=3)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -163,6 +215,9 @@ def main(argv=None):
         provider = YFinanceProvider(repo)
     if args.cmd == "bias":
         run_bias(provider, args.strategy, args.dates)
+        return
+    if args.cmd == "parity":
+        run_parity(provider, args.strategy, args.symbols, args.years)
         return
     profile = RiskProfile.from_name(args.profile or settings.risk_profile)
     symbols = args.symbols.split(",") if args.symbols else None

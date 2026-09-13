@@ -5,8 +5,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ..data.indicators import atr, sma
+from ..data.indicators import sma
 from ..risk.stops import chandelier_stop, initial_stop
+from . import features as F
 from .base import Context, ExitInstruction, PositionView, Signal, Strategy, is_month_start, last_ts
 from .registry import register
 
@@ -64,15 +65,15 @@ class RegimeETF(Strategy):
                 continue
             if len(df) <= max(p["sma_len"], p["mom_lookback"]) + 1:
                 continue
-            flags = self._flags(df)
-            on_now = bool(flags.iloc[-1])
-            on_prev = bool(flags.iloc[-2])
+            args = (p["sma_len"], p["mom_lookback"], p["tbill_annual"])
+            on_now = F.last(df, "regime", *args) > 0
+            on_prev = F.last(df, "regime", *args, back=1) > 0
             if not on_now:
                 continue
             if not (is_month_start(df) or not on_prev):
                 continue
             close = float(df["close"].iloc[-1])
-            a = atr(df, p["atr_len"]).iloc[-1]
+            a = F.last(df, "atr", p["atr_len"])
             if not np.isfinite(a) or a <= 0:
                 continue
             stop = initial_stop(close, float(a), k=p["stop_atr"])
@@ -86,9 +87,9 @@ class RegimeETF(Strategy):
         p = self.params
         if df is None or len(df) <= max(p["sma_len"], p["mom_lookback"]):
             return None
-        if not bool(self._flags(df).iloc[-1]):
+        if not F.last(df, "regime", p["sma_len"], p["mom_lookback"], p["tbill_annual"]) > 0:
             return ExitInstruction("regime_off", exit=True)
-        a = atr(df, p["atr_len"]).iloc[-1]
+        a = F.last(df, "atr", p["atr_len"])
         if not np.isfinite(a) or a <= 0:
             return None
         highest = max(float(pos.highest), float(df["high"].iloc[-1]))

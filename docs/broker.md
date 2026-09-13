@@ -8,11 +8,23 @@
 - Starting cash `SIM_STARTING_CASH` (default $100,000); cash and positions persist across restarts.
 - Market fills at the last quote ± `SLIPPAGE_PCT` (0.05%); commission `COMMISSION_PER_SHARE` (default
   $0.005, minimum `MIN_COMMISSION` $1, matching IBKR Pro; set 0 for IBKR Lite, which is US-residents only).
+- Idle cash earns interest: `CASH_YIELD` (default 0.04, about the 13-week T-bill in Sept 2026) a year,
+  compounded daily per calendar day (actual/365, ET dates) by `accrue_interest()`, which the manager calls every
+  minute (it credits only when the date changes; after downtime the missed days are credited at the current cash).
+  With `CASH_YIELD_HISTORY=true` (default) the rate follows the latest 13-week T-bill yield (`^IRX`), refreshed
+  hourly. The running total is persisted (`sim_interest_earned`) and shown in `/api/account` and `/api/status`
+  (`cash_interest`). Backtests credit the same interest (see [strategies.md](strategies.md#backtest-results-real-data-yfinance)).
+- Costs come from the same settings as the backtester (`SLIPPAGE_PCT`, `COMMISSION_PER_SHARE`, `MIN_COMMISSION`).
 - Partial exits (`submit_exit(symbol, qty)` with qty < held) reduce the position and record the slice in the
   position's `meta.partials`; realized P&L on close includes the partials.
-- Bracket children are simulated: stops/targets are checked on every quote and every completed bar.
-  If a bar hits both, the stop is assumed to fill (conservative). Gaps through a stop fill at the close.
-- Buy-stop entries stay "working" until the price crosses the trigger.
+- Bracket children are simulated with the backtester's rules (`broker/fills.py`): stops/targets are checked on
+  every quote and every completed bar (`on_bar`); a level fills at its price, or at the open (quote) when the price
+  gapped through it; if a bar hits both, the stop is assumed to fill (conservative); on the bar the position was
+  entered only the stop counts.
+- Realized P&L on a closed position is after the entry and exit commissions (`meta.entry_commission`).
+- Buy-stop entries stay "working" until the price crosses the trigger. Intraday buy-stops are cancelled after
+  `entry_valid_bars` minutes or 30 minutes before the close; a daily bot's buy-stop is a day order, cancelled once
+  the session it was placed in has closed.
 - Entries without `stop_loss` raise `MissingStopError`.
 
 ## IBKRBroker (Interactive Brokers, paper or live)
