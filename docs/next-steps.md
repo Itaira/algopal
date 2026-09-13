@@ -10,7 +10,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
   http://localhost:8000). Paper money only (SimBroker, $100,000, flat). **Kill switch engaged since 13:41 by the
   user** and persists across restarts; do not resume it unless the user asks. Since 2026-09-13 the top bar also has
   **Pause bots** (standby: all agents held, no Claude tokens, persisted); it was left awake, the user decides.
-- **Git**: `main` is 22 commits ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
+- **Git**: `main` is 24 commits ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
   only when the user asks. The push will include `auto_invest/data/`, which was never on GitHub before (a
   `.gitignore` rule hid it; fixed).
 - **Bots**: 15 strategies (8 daily, 6 intraday, plus the research-only anomaly scanner at 0%) and the behavior
@@ -57,7 +57,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 ## Open questions for the user
 
 - Go ahead with next steps 1 and 2 (analyst ratings and insider buying studies)?
-- Push the 22 commits to GitHub?
+- Push the 24 commits to GitHub?
 - Resume trading after the kill switch (paper), and with which allocations?
 
 ## Working notes (gotchas)
