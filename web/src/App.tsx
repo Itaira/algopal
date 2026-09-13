@@ -14,6 +14,7 @@ const Charts = lazy(() => import("./pages/Charts"));
 const Activity = lazy(() => import("./pages/Activity"));
 const Risk = lazy(() => import("./pages/Risk"));
 const Research = lazy(() => import("./pages/Research"));
+const RoadmapPage = lazy(() => import("./pages/Roadmap"));
 
 function BotTitle({ id }: { id: string }) {
   const { data } = useStrategies();
@@ -55,6 +56,10 @@ export function App() {
     case "research":
       title = "Research";
       page = <Research />;
+      break;
+    case "roadmap":
+      title = "Roadmap";
+      page = <RoadmapPage />;
       break;
     default:
       title = "Not found";

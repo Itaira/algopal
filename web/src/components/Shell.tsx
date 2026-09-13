@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ChartLineUp, Flask, House, Pulse, Robot, SlidersHorizontal, Power } from "@phosphor-icons/react";
+import { ChartLineUp, Flask, House, ListChecks, Pulse, Robot, SlidersHorizontal, Power } from "@phosphor-icons/react";
 import { useConnected, useLive, useTick } from "../lib/live";
 import { etTime, money, pctSigned, until, tone } from "../lib/format";
 import { href, useRoute } from "../lib/router";
@@ -13,6 +13,7 @@ export const NAV = [
   { path: "/activity", label: "Activity", icon: Pulse },
   { path: "/risk", label: "Risk", icon: SlidersHorizontal },
   { path: "/research", label: "Research", icon: Flask },
+  { path: "/roadmap", label: "Roadmap", icon: ListChecks },
 ];
 
 function BrandMark() {

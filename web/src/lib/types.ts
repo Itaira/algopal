@@ -280,3 +280,17 @@ export interface IntradayPayload {
   tick_seconds: number;
   commission_per_share: number;
 }
+
+export interface RoadmapItem { id: string; title: string; text: string; done: boolean; line: number }
+export interface RoadmapPhase { id: string; label: string; title: string; note: string; items: RoadmapItem[]; done: number; total: number }
+export interface Roadmap {
+  title: string;
+  intro: string;
+  criteria: string;
+  footer: string;
+  phases: RoadmapPhase[];
+  done: number;
+  total: number;
+  next: { phase: string; id: string; title: string } | null;
+  path: string;
+}

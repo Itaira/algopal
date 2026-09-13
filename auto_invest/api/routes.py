@@ -8,9 +8,10 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request
 
 from ..risk.profile import PROFILES
+from .. import roadmap
 from ..strategies import explain, param_meta
 from ..strategies.registry import all_strategies
-from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, OptimizeRequest, ParamsUpdate, ProfileUpdate
+from .schemas import AgentToggle, AllocationUpdate, BacktestRequest, OptimizeRequest, ParamsUpdate, ProfileUpdate, RoadmapToggle
 
 router = APIRouter(prefix="/api")
 
@@ -421,6 +422,23 @@ async def run_backtest(body: BacktestRequest, request: Request):
         except Exception as e:  # noqa: BLE001
             results[k] = {"error": str(e)}
     return results
+
+
+@router.get("/roadmap")
+def get_roadmap():
+    """The profitability checklist parsed from docs/profitability-roadmap.md (the file is the source of truth)."""
+    if not roadmap.ROADMAP_PATH.exists():
+        raise HTTPException(404, "docs/profitability-roadmap.md not found")
+    return roadmap.parse(roadmap.ROADMAP_PATH)
+
+
+@router.put("/roadmap/{item_id}")
+def put_roadmap_item(item_id: str, body: RoadmapToggle):
+    """Tick or untick one checklist item; writes the change back into the markdown file."""
+    try:
+        return roadmap.set_done(item_id, body.done, roadmap.ROADMAP_PATH)
+    except KeyError:
+        raise HTTPException(404, f"unknown roadmap item {item_id}") from None
 
 
 @router.get("/health")

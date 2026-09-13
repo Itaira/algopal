@@ -31,6 +31,7 @@ sticky pill section nav with scroll-spy over one scrolling page (`?tab=` deep li
 | Activity | `#/activity?tab=` | Log (agent, level, search, follow live), trades with summary, orders, signals |
 | Risk | `#/risk` | Three preset cards plus a full comparison, limit editor with live context and validation, circuit-breaker ladder, intraday limits, capital allocation bar and editor (warns above 100%) |
 | Research | `#/research` | Top-3 leaderboard (daily bots with 30+ trades only, so short intraday tests cannot lead on luck), sortable comparison with sparklines, Sharpe ranking, run backtests, method notes |
+| Roadmap | `#/roadmap?item=` | Progress on [profitability-roadmap.md](profitability-roadmap.md): overall percentage, per-phase progress bar, next item, success criteria, every checklist item with a check button. The markdown file is the source of truth; ticking an item here rewrites its `- [ ]` / `- [x]` box. Overview shows a compact version |
 
 The kill switch sits in the top bar on every page and opens a confirmation dialog: halt and close all, or
 halt and keep positions. The top bar also shows the market clock, regime, breaker state, equity, today's
@@ -79,6 +80,7 @@ a time; the latest result per bot is saved in the settings table.
 | GET | /api/watchlist, /news, /sentiment/{symbol}, /forecast/{symbol}, /bars/{symbol}?interval=1d\|5m\|1m | research/data |
 | GET | /api/intraday | fast layer: stocks in play, per-agent day stats, stream health |
 | GET | /api/backtests?summary=true (with a 48-point `spark`) · /api/backtests/{name} · POST /api/backtests/run | backtests |
+| GET | /api/roadmap · PUT /api/roadmap/{item_id} `{done}` | roadmap checklist parsed from docs/profitability-roadmap.md; PUT ticks an item in the file |
 | GET | /api/health | stale-agent and broker check |
 | WS | /ws | pushes the /api/status payload every 3 s |
 

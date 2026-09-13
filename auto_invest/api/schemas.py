@@ -40,3 +40,7 @@ class ParamsUpdate(BaseModel):
 
 class OptimizeRequest(BaseModel):
     mode: Literal["quick", "thorough"] = "quick"
+
+
+class RoadmapToggle(BaseModel):
+    done: bool

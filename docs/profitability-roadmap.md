@@ -4,6 +4,8 @@ Written 2026-09-13 after the first optimization pass. Goal: turn the platform fr
 buy-and-hold" (best swing bot +4.9%/yr vs SPY +12.8%/yr over 2021-09 → 2026-09) into a portfolio with a
 better risk-adjusted return than simply holding the index, proven on paper before any real money.
 
+Progress is tracked on the dashboard's Roadmap page, which reads and ticks the boxes in this file.
+
 Order matters: first make the measurements trustworthy, then stop the known losses, then improve realism,
 then add edges, then tune. Tuning on broken measurements just fits noise.
 
