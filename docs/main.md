@@ -28,6 +28,7 @@ Interactive Brokers adapter built and gated behind two explicit flags; never ena
 | [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
 | [profitability-roadmap.md](profitability-roadmap.md) | Checklist to make the bots profitable: trustworthy measurement, stop losses, realism, new edges, validation, paper proof |
+| [anomaly-watchdog.md](anomaly-watchdog.md) | Behavior watchdog: anomaly detection ported to the bots, mapping, adaptations, calibration |
 | [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
 | [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |
 | [superpowers/specs/2026-09-12-fast-intraday-design.md](superpowers/specs/2026-09-12-fast-intraday-design.md) | v2 design |
@@ -65,7 +66,7 @@ uv run pytest -q
 
 ```
 auto_invest/   config, store (SQLite), data (yfinance/fake, indicators, patterns, universe), risk, broker,
-               strategies (+ param_meta, explain), backtest (+ optimize), forecast, sentiment, agents, api,
+               strategies (+ param_meta, explain), backtest (+ optimize), anomaly (anomaly detection port + watchdog), forecast, sentiment, agents, api,
                dashboard (built output), app.py
 web/           React + TypeScript source of the dashboard (Vite); npm run build -> auto_invest/dashboard
 tests/         pytest suite (unit + integration with FakeProvider/SimBroker)

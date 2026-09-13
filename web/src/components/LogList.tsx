@@ -16,10 +16,10 @@ export function LogList({ lines, strategies, showAgent = true, empty }: {
         const d = parseTs(l.ts);
         const sameDay = d?.toDateString() === today;
         return (
-          <div key={l.id ?? `${l.ts}${i}`} className={`log-row ${l.level}`} style={showAgent ? undefined : { gridTemplateColumns: "64px 1fr" }}>
+          <div key={l.id ?? `${l.ts}${i}`} className={`log-row ${l.level === "WARN" ? "WARNING" : l.level}`} style={showAgent ? undefined : { gridTemplateColumns: "64px 1fr" }}>
             <span className="t" title={d?.toLocaleString()}>{sameDay ? clockTime(l.ts) : day(l.ts)}</span>
             {showAgent && <span className="a"><a href={href(`/bots/${l.agent}`)}>{agentLabel(l.agent, strategies)}</a></span>}
-            <span className="m">{l.level !== "INFO" && <b>{l.level === "WARNING" ? "Warning: " : "Error: "}</b>}{l.message}</span>
+            <span className="m">{l.level !== "INFO" && <b>{l.level === "ERROR" ? "Error: " : "Warning: "}</b>}{l.message}</span>
           </div>
         );
       })}

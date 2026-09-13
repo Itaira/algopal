@@ -192,6 +192,15 @@ AGENTS: dict[str, dict] = {
         does=["Every 5 seconds pulls the latest 1-minute bars for subscribed symbols",
               "Uses Interactive Brokers real-time bars when connected, otherwise yfinance polling"],
         produces="Live 1-minute bars"),
+    "watchdog": dict(
+        summary="Watches every bot for behaviour that does not look like itself, using anomaly detection ported from "
+                "an anomaly detector.",
+        does=["Learns each bot's normal days or weeks from its backtest: which actions it takes (entries, exit reasons, "
+              "wins and losses, holding time), in what order and how many",
+              "Every 15 minutes scores the current day (intraday bots) or week (swing bots) of paper trading against that "
+              "baseline", "Weights operational problems heavily: errors, rejected orders, oversized positions, automatic pauses",
+              "Logs an alert at risk 0.75 and pauses the bot at 0.9 (you resume it from the dashboard)"],
+        produces="A risk score from 0 to 1 per bot, the unusual events behind it and a false-alarm rate measured on held-out history"),
     "intraday_scanner": dict(
         summary="Picks today's 'stocks in play' for the intraday bots.",
         does=["Between 09:35 and 10:30 ET ranks stocks by opening relative volume, gap and news catalyst",

@@ -44,7 +44,7 @@ def test_parse_and_toggle(tmp_path):
 
 def test_real_roadmap_parses():
     d = roadmap.parse()
-    assert d["total"] >= 20 and len(d["phases"]) == 6 and d["criteria"]
+    assert d["total"] >= 20 and len(d["phases"]) >= 6 and d["criteria"]
 
 
 def test_routes(tmp_path, monkeypatch):

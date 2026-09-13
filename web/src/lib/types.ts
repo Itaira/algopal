@@ -294,3 +294,26 @@ export interface Roadmap {
   next: { phase: string; id: string; title: string } | null;
   path: string;
 }
+
+export interface WatchdogCategory { distance: number; mu: number; sigma: number; z: number; p: number; threshold: number }
+export interface WatchdogReport {
+  key: string;
+  status: "scored" | "idle" | "warming_up" | "no_baseline" | "error";
+  level: "normal" | "watch" | "alert" | "critical" | "warming_up" | "idle";
+  risk: number | null;
+  anomaly?: number | null;
+  reason: string;
+  period?: string;
+  events?: number;
+  sensitivity?: number;
+  sensitivity_factor?: number;
+  matched?: boolean;
+  categories?: Record<string, WatchdogCategory>;
+  rare_tokens?: { token: string; count: number; rarity: number }[];
+  model?: { sessions: number; clusters: number; unclustered: number; cluster_sizes: number[]; periods: [string, string] | null; trades_per_session: number; vocabulary: number };
+  calibration?: { holdout: number; alert_rate: number | null; mean_risk: number | null; max_risk?: number };
+  history?: { period: string; risk: number | null; events: number }[];
+  session_unit?: "day" | "week";
+  checked?: string;
+}
+export interface WatchdogAll { results: Record<string, WatchdogReport>; last_run: string | null; interval: number; auto_pause: boolean; levels: Record<string, number> }

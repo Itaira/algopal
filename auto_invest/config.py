@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Fast intraday layer
     fast_tick_seconds: float = 5.0
+    watchdog_interval_s: float = 900.0                     # behaviour watchdog cadence
+    watchdog_auto_pause: bool = True                       # pause a bot automatically at critical risk (>= 0.9)
     intraday_watchlist_size: int = 30
     stream: Literal["auto", "polling", "ibkr"] = "auto"   # auto: ibkr when BROKER=ibkr, else polling
     commission_per_share: float = 0.005                    # IBKR Pro; set 0 for IBKR Lite (US residents)

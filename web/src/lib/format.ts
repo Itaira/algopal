@@ -130,4 +130,5 @@ export const AGENT_LABEL: Record<string, string> = {
   forecast: "Volatility forecast",
   stream: "Live data stream",
   intraday_scanner: "Stocks-in-play scanner",
+  watchdog: "Behavior watchdog",
 };

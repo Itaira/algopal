@@ -15,6 +15,7 @@ import { LogList } from "../components/LogList";
 import { PositionsTable } from "../components/PositionsTable";
 import { Meter } from "../components/Meter";
 import { RoadmapMini } from "./Roadmap";
+import { WatchdogOverview } from "../components/Watchdog";
 
 type Range = "1d" | "1w" | "1m" | "all";
 const RANGE_S: Record<Range, number> = { "1d": 86400, "1w": 7 * 86400, "1m": 30 * 86400, all: Infinity };
@@ -146,7 +147,10 @@ export function Overview() {
         </div>
       </Card>
 
-      <RoadmapMini action={<a href={href("/roadmap")} className="btn sm ghost">Open roadmap <ArrowUpRight size={13} /></a>} />
+      <div className="bento">
+        <div className="span-6"><WatchdogOverview /></div>
+        <div className="span-6"><RoadmapMini action={<a href={href("/roadmap")} className="btn sm ghost">Open roadmap <ArrowUpRight size={13} /></a>} /></div>
+      </div>
 
       <div className="bento">
         <Card title="Open positions" flush className="span-7 rise"><PositionsTable positions={live.positions} strategies={strategies} /></Card>

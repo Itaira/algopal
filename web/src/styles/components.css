@@ -298,3 +298,13 @@ dialog.dialog[open] { animation: pop var(--t-med) var(--ease); }
 
 /* ================= identity hues (each bot / phase / step has --hue) ================= */
 .hero-shell[style*="--hue"] > .card { border-top-color: var(--hue); }
+
+/* ================= watchdog rows (Overview) ================= */
+.wd-rows { display: grid; }
+.wd-row { display: grid; grid-template-columns: minmax(140px, 1.3fr) minmax(80px, 1fr) 44px 86px; gap: 14px; align-items: center; padding: 10px 22px; border-bottom: 1px solid var(--line); color: inherit; border-left: 2px solid var(--hue, transparent); }
+.wd-row:last-child { border-bottom: 0; }
+.wd-row:hover { background: rgb(189 179 224 / 0.04); text-decoration: none; }
+.wd-name { font-size: var(--fs-13); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-risk { text-align: right; font-family: var(--font-mono); font-size: var(--fs-12); }
+.wd-row .chip { justify-self: end; }
+@media (max-width: 600px) { .wd-row { grid-template-columns: 1fr 44px 80px; } .wd-row .meter-track { display: none; } }
