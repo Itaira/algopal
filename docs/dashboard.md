@@ -41,7 +41,7 @@ P&L and the mode (Paper / IBKR paper / LIVE money).
 `auto_invest/backtest/optimize.py`, started from a bot's Settings tab. It backtests combinations of the
 2–3 parameters marked `opt` in `param_meta.py` (plus the current settings), in a process pool, over one
 load of bars. Metrics are split by date: first 70% in-sample (used for ranking), last 30% out-of-sample.
-The recommendation is the best in-sample candidate that has a positive out-of-sample Sharpe at least as
+The recommendation is the best in-sample candidate that has a positive Sharpe in both halves, an out-of-sample Sharpe at least as
 good as the current settings and 20+ in-sample trades; otherwise "keep the current settings". Results
 with in-sample Sharpe below 0.5 are labelled weak evidence. The optimizer never changes live settings:
 "Use these" loads a candidate into the settings form, and the user saves it. Quick mode is 30 stocks and
