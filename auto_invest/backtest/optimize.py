@@ -63,7 +63,9 @@ def _clean(x):
 
 def _segment(eq: pd.Series, trades: pd.DataFrame) -> dict:
     m = metrics.compute(eq, trades)
-    return dict(ret=_clean(m.get("total_return", 0.0)), sharpe=_clean(m.get("sharpe", 0.0)),
+    dd = m.get("max_drawdown", 0.0) or 0.0
+    calmar = (m.get("cagr", 0.0) or 0.0) / abs(dd) if dd < 0 else None     # annual return per unit of worst drawdown
+    return dict(ret=_clean(m.get("total_return", 0.0)), sharpe=_clean(m.get("sharpe", 0.0)), calmar=_clean(calmar),
                 max_dd=_clean(m.get("max_drawdown", 0.0)), trades=int(m.get("n_trades", 0)),
                 win_rate=_clean(m.get("win_rate", 0.0)) if len(trades) else None,
                 profit_factor=_clean(m.get("profit_factor")) if len(trades) else None)
@@ -91,24 +93,34 @@ def split_metrics(equity: pd.Series, trades: pd.DataFrame, split_ts) -> dict:
     return {"is": _segment(is_eq, is_tr), "oos": _segment(oos_eq, oos_tr)}
 
 
-def recommend(rows: list[dict]) -> tuple[int | None, str]:
-    """rows[0] is the baseline. Returns (index to apply or None, plain-English reason)."""
+OBJECTIVES = {"sharpe": "Sharpe", "calmar": "Calmar"}
+
+
+def _obj(seg: dict | None, objective: str) -> float:
+    return ((seg or {}).get(objective) or 0.0) if seg else -1e9
+
+
+def recommend(rows: list[dict], objective: str = "sharpe") -> tuple[int | None, str]:
+    """rows[0] is the baseline. Returns (index to apply or None, plain-English reason). Every candidate must have
+    a positive Sharpe in both halves; `objective` (Sharpe, or Calmar = annual return / max drawdown, freqtrade's
+    CalmarHyperOptLoss idea) ranks the survivors in-sample and must not fall below the baseline out of sample."""
     if not rows or rows[0].get("error"):
         return None, "The current settings could not be backtested, so nothing can be compared."
-    base_oos = rows[0]["oos"]["sharpe"] or 0.0
+    name = OBJECTIVES[objective]
+    base_oos = _obj(rows[0]["oos"], objective)
     ok = [i for i, r in enumerate(rows) if not r.get("error") and r["is"]["trades"] >= MIN_IS_TRADES
           and (r["is"]["sharpe"] or 0.0) > 0
-          and (r["oos"]["sharpe"] or 0.0) > 0 and (r["oos"]["sharpe"] or 0.0) >= base_oos]
+          and (r["oos"]["sharpe"] or 0.0) > 0 and _obj(r["oos"], objective) >= base_oos]
     if not ok:
         return None, ("No candidate was profitable in both halves: none had a positive Sharpe in-sample and out of "
-                      f"sample, at least as good as the current settings out of sample, with {MIN_IS_TRADES}+ in-sample "
-                      "trades. Keep the current settings.")
-    best = max(ok, key=lambda i: rows[i]["is"]["sharpe"] or 0.0)
+                      f"sample, an out-of-sample {name} at least as good as the current settings, with {MIN_IS_TRADES}+ "
+                      "in-sample trades. Keep the current settings.")
+    best = max(ok, key=lambda i: _obj(rows[i]["is"], objective))
     if best == 0:
         return None, "Your current settings ranked best in-sample and held up out of sample. Keep them."
     r = rows[best]
-    msg = (f"Best in-sample Sharpe ({r['is']['sharpe']:.2f}) among candidates that also held up out of sample "
-           f"(out-of-sample Sharpe {r['oos']['sharpe']:.2f} vs {base_oos:.2f} for the current settings).")
+    msg = (f"Best in-sample {name} ({_obj(r['is'], objective):.2f}) among candidates that also held up out of sample "
+           f"(out-of-sample {name} {_obj(r['oos'], objective):.2f} vs {base_oos:.2f} for the current settings).")
     if (r["is"]["sharpe"] or 0.0) < WEAK_SHARPE:
         msg += (f" The in-sample Sharpe is below {WEAK_SHARPE}, so the evidence is weak: treat this as a small tilt, "
                 "not proof, and watch it on paper before relying on it.")
@@ -185,7 +197,7 @@ class OptimizerJobs:
         return True
 
     def start(self, key: str, mode: str, orch, symbols: list[str] | None = None, cap: int | None = None,
-              workers: int | None = None) -> str:
+              workers: int | None = None, objective: str = "sharpe") -> str:
         if self.running():
             raise RuntimeError("another optimization is already running")
         spec = MODES[mode]
@@ -198,7 +210,7 @@ class OptimizerJobs:
         cands = candidates(key, dict(strat.params), cap or spec["cap"])
         job_id = uuid.uuid4().hex[:10]
         notes = ["Each candidate is backtested once over the whole period; the first 70% of the dates is "
-                 "in-sample, the last 30% out-of-sample. Ranking uses in-sample Sharpe only.",
+                 f"in-sample, the last 30% out-of-sample. Ranking uses in-sample {OBJECTIVES[objective]} only.",
                  "Costs included: slippage and per-share commission as configured.",
                  "Past results do not guarantee future results. Prefer settings that are good in both halves "
                  "over the single best in-sample number."]
@@ -206,7 +218,7 @@ class OptimizerJobs:
             notes.insert(0, "Intraday bots are optimized on about 59 days of 5-minute bars, the longest free "
                             "history. Treat the result as a hint, not proof.")
         job = dict(
-            id=job_id, key=key, mode=mode, status="loading", created=datetime.now(UTC).isoformat(),
+            id=job_id, key=key, mode=mode, objective=objective, status="loading", created=datetime.now(UTC).isoformat(),
             finished=None, done=0, total=len(cands), eta_s=None, elapsed_s=0.0, symbols=len(symbols),
             varied=sorted(cands[0]), baseline=cands[0], rows=[dict(params=c, **{"is": None, "oos": None}) for c in cands],
             recommended=None, reason="", split_date=None, period=None, notes=notes, error=None,
@@ -256,10 +268,10 @@ class OptimizerJobs:
             for r in job["rows"]:
                 r.setdefault("error", None)
             order = sorted(range(len(job["rows"])),
-                           key=lambda i: -(job["rows"][i]["is"]["sharpe"] or -1e9) if job["rows"][i]["is"] else 1e9)
+                           key=lambda i: -_obj(job["rows"][i]["is"], job.get("objective", "sharpe")))
             for rank, i in enumerate(order, 1):
                 job["rows"][i]["rank"] = rank
-            job["recommended"], job["reason"] = recommend(job["rows"])
+            job["recommended"], job["reason"] = recommend(job["rows"], job.get("objective", "sharpe"))
             job.update(status="done", finished=datetime.now(UTC).isoformat(), eta_s=0)
             self.repo.set_setting(f"optimize:{key}", self.get(job_id))
             orch.repo.add_log(key, f"optimization finished ({job['total']} candidates): {job['reason']}")

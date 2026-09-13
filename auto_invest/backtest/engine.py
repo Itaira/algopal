@@ -58,11 +58,21 @@ class BacktestReport:
                     ).to_dict(orient="records") if len(self.trades) else [])
 
 
+LIVE_DAILY_BARS = 504   # the live StrategyAgent loads 2 years of daily bars; the backtest uses the same history
+
+
+def default_window(strategy: Strategy) -> int:
+    """History each signal sees. Daily bots match the live agent (2 years) so smoothed indicators such as a 200-day
+    EMA give the same values in the backtest and live (see backtest/bias_check.py)."""
+    base = max(strategy.warmup_bars + 60, 320)
+    return max(base, LIVE_DAILY_BARS) if strategy.timeframe == "daily" else base
+
+
 class BacktestEngine:
     def __init__(self, strategy: Strategy, bars: dict[str, pd.DataFrame], profile: RiskProfile | None = None,
                  starting_cash: float = 100_000.0, slippage: float = 0.0005, commission: float = 0.005,
                  min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
-                 sentiment=None, max_new_per_bar: int = 5, entry_filter=None):
+                 sentiment=None, max_new_per_bar: int = 5, entry_filter=None, protections=None):
         self.strategy = strategy
         self.bars = {s: df for s, df in bars.items() if df is not None and len(df) > strategy.warmup_bars}
         self.profile = profile or RiskProfile.from_name("moderate")
@@ -72,10 +82,12 @@ class BacktestEngine:
         self.comm = commission
         self.min_comm = min_commission
         self.regime = regime  # optional Series[bool] indexed by ts
-        self.window = window or max(strategy.warmup_bars + 60, 320)
+        self.window = window or default_window(strategy)
         self.sentiment = sentiment or (lambda s: 0.0)
         self.max_new = max_new_per_bar
         self.entry_filter = entry_filter  # optional (signal, bars) -> bool veto, e.g. the anomaly veto
+        self.protections = protections    # optional risk.protections.Protections (cooldown, stoploss guard...)
+        self._bar = 0
         self.positions: dict[str, BTPosition] = {}
         self.pending: list = []
         self.trades: list[dict] = []
@@ -116,6 +128,8 @@ class BacktestEngine:
                                 pnl=pnl, ret=pnl / max(p.meta.get("equity_at_entry", self.start_cash), 1),
                                 r_multiple=(fill - p.entry) / p.initial_risk if p.initial_risk > 0 else 0.0,
                                 bars_held=p.bars_held, reason=reason))
+        if self.protections is not None:
+            self.protections.on_close(self._bar, sym, reason, self.trades[-1]["ret"])
 
     def _open(self, sig, px: float, ts):
         equity = self._equity(ts)
@@ -146,6 +160,7 @@ class BacktestEngine:
         timeline = self._timeline()
         warm = self.strategy.warmup_bars
         for i, ts in enumerate(timeline):
+            self._bar = i
             # 1) execute pending entries at this bar's open
             for sig in self.pending:
                 df = self.bars.get(sig.symbol)
@@ -230,6 +245,8 @@ class BacktestEngine:
                         except Exception as e:
                             raise RuntimeError(f"{self.strategy.key}.signals failed at {ts}: {e}") from e
                         sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
+                        if self.protections is not None:
+                            sigs = [s for s in sigs if self.protections.allowed(s.symbol, i)]
                         if self.entry_filter is not None:
                             sigs = [s for s in sigs if s.symbol in view and self.entry_filter(s, view[s.symbol])]
                         sigs.sort(key=lambda s: -s.strength)

@@ -222,12 +222,13 @@ export interface Backtest {
   ts: string;
 }
 
-export interface SegmentMetrics { ret: number | null; sharpe: number | null; max_dd: number | null; trades: number; win_rate: number | null; profit_factor: number | null }
+export interface SegmentMetrics { ret: number | null; sharpe: number | null; calmar?: number | null; max_dd: number | null; trades: number; win_rate: number | null; profit_factor: number | null }
 export interface OptimizeRow { params: Record<string, unknown>; is: SegmentMetrics | null; oos: SegmentMetrics | null; error?: string | null; rank?: number }
 export interface OptimizeJob {
   id: string;
   key: string;
   mode: "quick" | "thorough";
+  objective?: "sharpe" | "calmar";
   status: "loading" | "running" | "done" | "error" | "cancelled";
   created: string;
   finished: string | null;

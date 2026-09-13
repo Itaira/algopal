@@ -27,6 +27,9 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   excess return and return/drawdown, on the Performance and Research pages.
 - [ ] **Survivorship bias.** The universe is today's index members. Use point-in-time membership (historical
   S&P 500 constituent changes) or at minimum report the bias size on a sample.
+- [x] **Look-ahead and warm-up bias check** (after freqtrade's analysis tools): `python -m auto_invest.backtest bias`.
+  No indicator looks ahead; the one warm-up mismatch (candlestick bot's 200-day EMA on a 320-bar window) was fixed by
+  giving daily backtests the live agent's 2 years of history. See [github-research.md](github-research.md).
 - [ ] **Backtest ↔ live parity test.** The backtester and the live StrategyAgent are separate code paths.
   Replay the live agent over historical bars through SimBroker and require the same trades as the engine.
 - [ ] **Exchange holidays and half days.** Market hours ignore holidays and 13:00 early closes (the 15:55
@@ -69,6 +72,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   evidence of the "follow the smart money" ideas. Load the SEC insider data sets (free, 2006 onward), event-study the
   return after the filing date, and build a bot only if it beats SPY in both halves. 13F fund holdings are slower
   (45-day lag) and weaker; congress trades have no reliable edge. See [data-sources.md](data-sources.md).
+- [x] **Machine-learning ranker (freqtrade FreqAI style).** Gradient boosting and tuned LightGBM, walk-forward, two
+  samples: no edge over simple 12-1 momentum; the "big rise" model only learned volatility. Not built.
+- [x] **Grid bot (GitHub grid-bot projects).** Long-only ETF grid vs buy-and-hold: lower Sharpe out of sample
+  (0.85 vs 0.99) and a fraction of the return. Not built.
 - [ ] **Retire what fails.** Any bot that fails Phase 4 on the fixed universe goes to 0%.
 
 ## Phase 4 — Robust validation and tuning
@@ -76,6 +83,11 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Thorough optimization** (80+ stocks) for momentum and earnings gap after Phase 0.
 - [ ] **Robustness maps.** A setting is only accepted if its neighbors also work (no isolated peaks).
 - [ ] **Rolling walk-forward.** Re-optimize on a rolling window and score only the following unseen year.
+- [x] **Calmar objective in the optimizer** (freqtrade loss function): rank by return per unit of drawdown.
+- [ ] **Re-test RSI(2) with the low-profit lock.** Freqtrade-style protections are in the engine
+  (`--protections`); they hurt most bots, but RSI(2) + low-profit lock improved on both samples, just not in the
+  latest walk-forward year. Re-test after the Phase 0 fixes; if it holds, add the lock to the live agent (it is
+  backtest-only today).
 - [ ] **Evidence gates before capital.** Minimum trades, Monte Carlo drawdown, positive out-of-sample years.
 
 ## Phase 5 — Prove it live on paper, then operate

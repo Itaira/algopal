@@ -70,3 +70,24 @@ def test_job_end_to_end(tmp_path, monkeypatch):
     assert all(r["is"] is not None and "rank" in r for r in job["rows"])
     assert repo.get_setting("optimize:donchian_breakout")["id"] == job["id"]
     assert orch.strategies["donchian_breakout"].params["entry_len"] == 20  # never applied automatically
+
+
+def test_recommend_by_calmar():
+    def row(is_sh, oos_sh, is_cal, oos_cal):
+        return {"is": {"sharpe": is_sh, "calmar": is_cal, "trades": 50},
+                "oos": {"sharpe": oos_sh, "calmar": oos_cal}, "error": None}
+
+    rows = [row(0.5, 0.3, 0.4, 0.3), row(0.9, 0.4, 0.5, 0.35), row(0.6, 0.35, 1.2, 0.8)]
+    assert optimize.recommend(rows)[0] == 1                       # Sharpe picks the higher Sharpe
+    best, msg = optimize.recommend(rows, "calmar")
+    assert best == 2 and "Calmar" in msg                          # Calmar picks the smaller drawdown per return
+    rows[2]["oos"]["sharpe"] = -0.1                               # still needs a positive Sharpe in both halves
+    assert optimize.recommend(rows, "calmar")[0] == 1
+
+
+def test_segment_reports_calmar():
+    import pandas as pd
+
+    eq = pd.Series([100, 110, 99, 121], index=pd.bdate_range("2024-01-01", periods=4))
+    seg = optimize._segment(eq, pd.DataFrame())
+    assert seg["calmar"] is not None and seg["calmar"] > 0

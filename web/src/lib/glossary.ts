@@ -16,6 +16,7 @@ export const GLOSSARY: Record<string, string> = {
   expectancy: "Average profit or loss per trade, after costs.",
   sharpe: "Return divided by its volatility, annualized. A rough measure of return per unit of risk: above 1 is good for a single strategy.",
   sortino: "Like Sharpe but only counts downside volatility.",
+  calmar: "Calmar ratio: yearly return divided by the worst drop. Higher means more return for each unit of pain. Ranking by it favours settings with smaller drawdowns.",
   maxDrawdown: "The largest peak-to-trough drop of the equity curve during the test.",
   cagr: "Compound annual growth rate: the steady yearly return that would produce the same result.",
   totalReturn: "Gain over the whole period, as a share of starting capital.",

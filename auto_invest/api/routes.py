@@ -207,7 +207,7 @@ async def start_optimize(key: str, body: OptimizeRequest, request: Request):
     if key not in orch.strategies:
         raise HTTPException(404, f"unknown strategy {key}")
     try:
-        job_id = request.app.state.optimizer.start(key, body.mode, orch)
+        job_id = request.app.state.optimizer.start(key, body.mode, orch, objective=body.objective)
     except RuntimeError as e:
         raise HTTPException(409, str(e)) from None
     return request.app.state.optimizer.get(job_id)

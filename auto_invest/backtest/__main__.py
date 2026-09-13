@@ -11,13 +11,14 @@ import pandas as pd
 
 from ..anomaly.veto import AnomalyVeto
 from ..config import get_settings
+from ..risk.protections import ProtectionConfig, Protections
 from ..data.fake_provider import FakeProvider
 from ..data.universe import load_universe, representative_sample
 from ..risk.profile import RiskProfile
 from ..store.repo import Repo
 from ..strategies.registry import all_strategies, get_strategy
 from . import monte_carlo, walk_forward
-from .engine import BacktestEngine
+from .engine import BacktestEngine, default_window
 
 log = logging.getLogger("backtest")
 
@@ -48,7 +49,7 @@ def parse_params(text: str | None) -> dict:
 
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
             out_dir: Path, walk: bool = True, interval: str | None = None, params: dict | None = None,
-            tag: str = "", anomaly_veto: float | None = None) -> dict:
+            tag: str = "", anomaly_veto: float | None = None, protections: str | None = None) -> dict:
     strat = get_strategy(key, **(params or {}))
     settings = get_settings()
     if symbols is None:
@@ -63,12 +64,16 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
     veto = AnomalyVeto(anomaly_veto) if anomaly_veto is not None and strat.timeframe == "daily" else None
+    pcfg = ProtectionConfig.from_spec(protections)
+    prot = Protections(pcfg) if pcfg.active else None
     rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
                          commission=settings.commission_per_share, min_commission=settings.min_commission,
-                         entry_filter=veto).run()
+                         entry_filter=veto, protections=prot).run()
     payload = rep.to_dict()
     if veto is not None:
         payload["anomaly_veto"] = veto.summary()
+    if prot is not None:
+        payload["protections"] = prot.summary()
     payload["monte_carlo"] = monte_carlo.trade_bootstrap(rep.trades["ret"].tolist() if len(rep.trades) else [])
     if walk and strat.timeframe == "daily" and len(rep.equity) > 252 * 4:
         folds = walk_forward.split(rep.equity.index)
@@ -94,6 +99,36 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     return payload
 
 
+def run_bias(provider, strategy: str = "all", n_dates: int = 60) -> dict:
+    """Look-ahead and warm-up checks for the indicators and every daily strategy (see backtest/bias_check.py)."""
+    from . import bias_check
+
+    spy = provider.get_daily(["SPY"], years=5)["SPY"]
+    report: dict = {"indicator_lookahead": bias_check.indicator_lookahead(spy),
+                    "indicator_warmup_320": bias_check.indicator_warmup(spy, 320), "strategies": {}}
+    bad = {k: v for k, v in report["indicator_lookahead"].items() if v > 0}
+    log.info("indicator look-ahead: %s", bad or "none")
+    log.info("indicator warm-up (320 bars vs full history), worst relative difference: %s",
+             {k: f"{v:.1e}" for k, v in report["indicator_warmup_320"].items()})
+    uni = load_universe(get_settings().data_dir)
+    keys = list(all_strategies()) if strategy == "all" else [strategy]
+    regime = regime_series(spy)
+    for k in keys:
+        strat = get_strategy(k)
+        if strat.timeframe != "daily":
+            continue
+        syms = representative_sample(strat.universe([u["symbol"] for u in uni]), 40)
+        bars = provider.get_daily(sorted(set(syms)), years=5)
+        short = default_window(strat)                                # the backtest engine's sliding window
+        r = bias_check.signal_warmup(strat, bars, short=short, long=504, n_dates=n_dates, regime=regime)
+        report["strategies"][k] = r
+        log.info("%s: signals differ on %d of %d dates (short %d vs long 504 bars; %d vs %d signals) %s", k,
+                 r["dates_differ"], r["dates"], short, r["signals_short"], r["signals_long"], r["examples"][:1])
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/bias.json").write_text(json.dumps(report, default=str, indent=1))
+    return report
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="auto_invest.backtest")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -107,26 +142,36 @@ def main(argv=None):
     r.add_argument("--interval", default=None, help="intraday bar size for 1m/5m strategies (1m: 7 days, 5m: 59 days)")
     r.add_argument("--params", default=None, help='strategy parameter overrides, e.g. "stop_mode=or_low,stop_atr_mult=1.0"')
     r.add_argument("--tag", default="", help="suffix for the report name when testing variants")
+    r.add_argument("--protections", default=None,
+                   help='freqtrade-style protections: presets cooldown, slguard, lowprofit, all (join with +), '
+                        'or overrides like "cooldown_bars=3,lp_limit=4"')
     r.add_argument("--anomaly-veto", type=float, default=None,
                    help="skip entries whose stock's anomaly risk is at least this value (daily bots), e.g. 0.6")
+    b = sub.add_parser("bias", help="look-ahead and warm-up bias checks (after freqtrade's analysis tools)")
+    b.add_argument("--strategy", default="all")
+    b.add_argument("--dates", type=int, default=60)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
     repo = Repo.from_path(settings.db_path)
-    prov_name = args.provider or settings.data_provider
+    prov_name = getattr(args, "provider", None) or settings.data_provider
     if prov_name == "fake":
         provider = FakeProvider()
     else:
         from ..data.yfinance_provider import YFinanceProvider
 
         provider = YFinanceProvider(repo)
+    if args.cmd == "bias":
+        run_bias(provider, args.strategy, args.dates)
+        return
     profile = RiskProfile.from_name(args.profile or settings.risk_profile)
     symbols = args.symbols.split(",") if args.symbols else None
     keys = list(all_strategies()) if args.strategy == "all" else [args.strategy]
     for k in keys:
         try:
             run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval,
-                    params=parse_params(args.params), tag=args.tag, anomaly_veto=args.anomaly_veto)
+                    params=parse_params(args.params), tag=args.tag, anomaly_veto=args.anomaly_veto,
+                    protections=args.protections)
         except Exception as e:
             log.exception("backtest %s failed", k)
 

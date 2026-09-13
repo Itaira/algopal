@@ -61,7 +61,15 @@ uv run python -m auto_invest.backtest run --strategy all --years 5          # ev
 uv run python -m auto_invest.backtest run --strategy rsi2_reversion --symbols SPY,QQQ,AAPL
 uv run python -m auto_invest.backtest run --strategy orb_v2 --interval 1m      # 7 days of 1-min bars
 uv run python -m auto_invest.backtest run --strategy noise_band_momentum --interval 5m   # 59 days of 5-min bars
+uv run python -m auto_invest.backtest run --strategy anomaly_scanner --years 6 --tag dip --params "mode=dip"
+uv run python -m auto_invest.backtest run --strategy rsi2_reversion --protections lowprofit --tag lp   # freqtrade-style protections
+uv run python -m auto_invest.backtest run --strategy donchian_breakout --anomaly-veto 0.6 --tag veto   # skip abnormal stocks
+uv run python -m auto_invest.backtest bias                                   # look-ahead and warm-up bias checks
 ```
+
+Default symbols are a seeded random 80-stock sample of each bot's universe (`representative_sample`); `--tag` saves a
+variant next to the main result instead of replacing it. Research studies (event studies, LightGBM, grid) live in
+`research/` and need `uv run --group research ...`.
 
 Intraday history from yfinance is short (7 days of 1-minute, 60 days of 5-minute bars), so fast-strategy
 backtests are indicative only; with `BROKER=ibkr` connected, IBKR supplies years of 1-minute history.

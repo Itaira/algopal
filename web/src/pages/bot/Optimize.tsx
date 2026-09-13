@@ -11,6 +11,11 @@ import { Card } from "../../components/visual";
 import { DataTable, type Column } from "../../components/DataTable";
 import { toastError } from "../../components/toast";
 
+const OBJECTIVES = {
+  sharpe: { label: "Sharpe", hint: "Return per unit of day-to-day volatility." },
+  calmar: { label: "Calmar", hint: "Yearly return per unit of worst drop. Favours smaller drawdowns." },
+};
+
 const MODES = {
   quick: { label: "Quick", hint: "30 stocks, up to 12 combinations. About 1 to 3 minutes." },
   thorough: { label: "Thorough", hint: "80 stocks, up to 24 combinations. About 5 to 10 minutes." },
@@ -30,6 +35,7 @@ function ParamChips({ row, job, bot }: { row: OptimizeRow; job: OptimizeJob; bot
 export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: Record<string, unknown>) => void }) {
   const qc = useQueryClient();
   const [mode, setMode] = useState<"quick" | "thorough">("quick");
+  const [objective, setObjective] = useState<"sharpe" | "calmar">("sharpe");
   const [starting, setStarting] = useState(false);
   const latestKey = `/strategies/${bot.key}/optimize/latest`;
   const { data: latest, error: latestError } = useApi<OptimizeJob | null>(latestKey, {
@@ -46,7 +52,7 @@ export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: R
   const start = async () => {
     setStarting(true);
     try {
-      await api.post(`/strategies/${bot.key}/optimize`, { mode });
+      await api.post(`/strategies/${bot.key}/optimize`, { mode, objective });
       qc.invalidateQueries({ queryKey: [latestKey] });
     } catch (e) {
       toastError(e);
@@ -80,6 +86,7 @@ export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: R
     { key: "oos", header: "Sharpe out-of-sample", info: "outOfSample", align: "right", render: (r) => <b className={tone(r.oos?.sharpe)}>{num(r.oos?.sharpe)}</b> },
     { key: "oosr", header: "Return", align: "right", render: (r) => <span className={tone(r.oos?.ret)}>{pctSigned(r.oos?.ret)}</span> },
     { key: "oosd", header: "Max drop", info: "maxDrawdown", align: "right", render: (r) => pct(r.oos?.max_dd) },
+    { key: "oosc", header: "Calmar out-of-sample", info: "calmar", align: "right", render: (r) => <span className={tone(r.oos?.calmar)}>{num(r.oos?.calmar)}</span> },
     { key: "act", header: "", align: "right", render: (r) => r.error ? <span className="down" title={r.error}>Failed</span> : r.i === 0 ? null : <Button size="sm" variant={job?.recommended === r.i ? "primary" : "default"} onClick={() => onApply(r.params)}>Use these</Button> },
   ];
 
@@ -97,6 +104,7 @@ export function Optimize({ bot, onApply }: { bot: StrategyDetail; onApply: (p: R
           <div className="opt-row">
             <Segmented label="Search size" value={mode} onChange={setMode} options={(Object.keys(MODES) as ("quick" | "thorough")[]).map((k) => ({ id: k, label: MODES[k].label, title: MODES[k].hint }))} />
             <span className="opt-hint">{MODES[mode].hint}</span>
+            <Segmented label="Rank by" value={objective} onChange={setObjective} options={(Object.keys(OBJECTIVES) as ("sharpe" | "calmar")[]).map((k) => ({ id: k, label: OBJECTIVES[k].label, title: OBJECTIVES[k].hint }))} />
             <span className="spacer" />
             <Button variant="primary" icon={<MagicWand size={14} />} loading={starting} onClick={start}>Start optimizing</Button>
           </div>
