@@ -1,7 +1,8 @@
 # Research scripts (2026-09-13)
 
 Standalone studies behind [docs/anomaly-scanner.md](../docs/anomaly-scanner.md),
-[docs/github-research.md](../docs/github-research.md) and [docs/insider-buying.md](../docs/insider-buying.md). They read bars through the normal cached provider and write
+[docs/github-research.md](../docs/github-research.md), [docs/insider-buying.md](../docs/insider-buying.md) and
+[docs/analyst-ratings.md](../docs/analyst-ratings.md). They read bars through the normal cached provider and write
 their outputs to the path given on the command line. ML scripts need the research dependency group
 (`uv run --group research ...`: scikit-learn, LightGBM).
 
@@ -14,6 +15,7 @@ their outputs to the path given on the command line. ML scripts need the researc
 | ml_bigrise.py → ml_diag.py | Is the "big rise" model just picking volatile stocks? | `... research/ml_bigrise.py D.pkl P.pkl`, then `... research/ml_diag.py P.pkl` |
 | grid_study.py | Long-only ETF grid bot vs buy-and-hold, tuned in-sample, scored out of sample | `uv run python research/grid_study.py` |
 | insider_study.py | Does insider cluster buying (SEC Form 4, >= 2 insiders, >= $100k, 30 days) beat SPY from the filing date? Result: [docs/insider-buying.md](../docs/insider-buying.md) | `uv run python research/insider_study.py OUT_DIR [--refresh]` (needs `SEC_USER_AGENT` with a contact email in `.env` for the first download; `--refresh` backfills 21 years of prices once) |
+| analyst_fetch.py → analyst_study.py | Do analyst upgrades/downgrades/initiations/target changes (Yahoo `upgrades_downgrades`) or "star" firms predict excess returns? No edge ([docs/analyst-ratings.md](../docs/analyst-ratings.md)) | `uv run python research/analyst_fetch.py all` (once, ~25 min, cached), then `uv run python research/analyst_study.py outdir` |
 
 Samples: A = `representative_sample(universe, 80)` (seed 13, the backtest sample), B = 80 other stocks (seed 29).
 Universe = today's S&P 500 members (survivorship bias flatters long-horizon results).

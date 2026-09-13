@@ -31,12 +31,12 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 | Smart-money sites (HedgeFollow, TIKR) and TipRanks | Repackaged SEC / analyst data; plan to test the free sources instead | [data-sources.md](data-sources.md) |
 | Data fixes | Representative sample, history backfill, data package committed | roadmap Phase 0 |
 | Insider cluster buying (SEC Form 4, 2006–2026) | No reliable edge: 60-day drift fades after 2016, negative since 2021. Not built | [insider-buying.md](insider-buying.md) |
+| Analyst rating changes (Yahoo, 166,770 ratings, 2012–2026) | No edge: priced on the rating day; "star" firms don't persist. Not built | [analyst-ratings.md](analyst-ratings.md) |
 
 ## In flight (started 2026-09-13, parallel agents in `.claude/worktrees/`)
 
 Each agent works on its own branch and a private DB copy; merge each branch into `main` after review.
 
-- Analyst ratings study (item 1 below), Opus 5 (Fable 5.1 was over its usage limit).
 - Massive intraday backfill and re-test of the 6 intraday bots (item 3), Sonnet 5. Provider committed; the 2-year
   download runs in its worktree. Its bars must be copied into the main DB with the ATTACH command in its report.
 - Phase 0 leftovers (item 5), Opus 5: holidays, cash interest, benchmarks, parity test, faster engine.
@@ -45,16 +45,10 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Next steps, in priority order
 
-1. **Analyst rating changes, TipRanks-style** (user asked about TipRanks on 2026-09-13; offered, awaiting a go).
-   - Data: `yf.Ticker(s).upgrades_downgrades` (free, 2012 onward: firm, from/to grade, action up/down/init/main/reit,
-     price target). Verified for AAPL, ZBRA, KIM.
-   - Study (same method as `research/event_study.py`): samples A and B; excess return vs SPY from the next open
-     after the rating date, 1/5/20 days, date-clustered t-stats; split by action and by price-target change.
-   - "Star" analysts without look-ahead: rank each firm by the excess return after its past calls, recomputed each
-     year from earlier data only; test calls from top-ranked firms separately.
-   - Build a filter or bot only if it beats SPY and holds on both samples and in the recent years.
+1. ~~Analyst rating changes, TipRanks-style~~: done 2026-09-13, no edge ([analyst-ratings.md](analyst-ratings.md)).
+   Priced on the rating day; star firms don't persist. Weak lead: small target raises (< 10%) as an entry veto.
 2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).
-   Only reuse: a CEO/CFO-buy point in a "smart score", if the analyst-ratings signal holds on its own.
+   Neither signal holds on its own, so the "smart score" combination is off.
 3. **Two years of intraday history from Massive**: backfill 5-minute bars for the intraday universe (free plan:
    5 requests/min, ~2 requests per symbol, ~35 min for 80 symbols; cache in SQLite), then re-run the 6 intraday bots
    on ~500 sessions instead of 7–26. Needs a small `MassiveProvider` (`GET /v2/aggs/ticker/{sym}/range/5/minute/

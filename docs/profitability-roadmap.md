@@ -68,10 +68,11 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost.
 - [ ] **Something useful to hold in risk-off.** Bonds or T-bills instead of idle cash when the regime flag is off.
 - [ ] **Quality or low-volatility tilt** inside the momentum book to cut its crash risk.
-- [ ] **Analyst rating changes, TipRanks-style.** Free yfinance history of upgrades, downgrades and price targets
-  (2012 onward). Event study after the rating date on both samples, plus firms ranked by their past calls (no
-  look-ahead). A filter or bot only if it beats SPY on both samples. See [data-sources.md](data-sources.md) and
-  [next-steps.md](next-steps.md).
+- [x] **Analyst rating changes, TipRanks-style.** Tested 2026-09-13 on 166,770 Yahoo ratings (300 firms, 2012–2026,
+  whole S&P 500): no edge. The reaction is priced on the rating day (+1.5% / −1.6%); the lift after the next open is
+  ≤ 0.09% at 20 days, below the 0.12% round-trip cost, and inconsistent across samples A, B and 2021+. Ranking firms
+  by past calls does not persist (correlation ≈ 0). Not built. One weak lead for later: small target raises (< 10%)
+  precede −0.2% to −0.5% over 20 days in every sample, a possible entry veto. See [analyst-ratings.md](analyst-ratings.md).
 - [x] **Insider cluster buying (SEC Form 4).** Tested 2026-09-13 on SEC data 2006–2026 (~50 clusters a year across the
   S&P 500, ~7 a year on an 80-stock sample): no reliable edge. Nothing at 5/20 days; the 60-day drift over the
   universe is +1.4% (t 2.6) overall but +1.0% (t 1.5) after 2016 and negative since 2021. CEO/CFO buys are strongest

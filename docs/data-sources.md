@@ -75,3 +75,6 @@ The testable parts are available free:
 Evidence in brief: prices tend to drift in the direction of a rating change for a few weeks (stronger for
 downgrades and for influential analysts); trading consensus ratings has mostly not beaten costs. Only a study on our
 own samples decides whether it goes into a bot.
+
+Result on our samples (2026-09-13): **no edge**. The reaction happens on the rating day, before a next-open entry,
+and ranking firms by their past calls does not persist. See [analyst-ratings.md](analyst-ratings.md).

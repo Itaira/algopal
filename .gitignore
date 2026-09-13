@@ -11,3 +11,6 @@ __pycache__/
 
 # third-party product files kept locally for reference; never commit
 
+
+# agent worktrees (local only)
+.claude/worktrees/
