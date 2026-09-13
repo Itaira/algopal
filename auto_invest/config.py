@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     anthropic_api_key: str | None = None
     sentiment_model: str = "claude-opus-5"
 
+    # Massive (ex-Polygon) intraday history backfill
+    massive_api_key: str | None = None
+    massive_base_url: str = "https://api.massive.com"
+
     # Risk / behaviour
     risk_profile: str = "moderate"
     universe_size: int = 60
