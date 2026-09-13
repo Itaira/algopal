@@ -266,3 +266,32 @@ async def test_daily_buy_stop_is_a_day_order(agent_world):
         assert await stream._cancel_stale_entries() == 0
     with clock.frozen(datetime(2026, 3, 3, 16, 5, tzinfo=ET)):
         assert await stream._cancel_stale_entries() == 1
+
+
+def test_backtest_exits_before_it_enters_at_the_open():
+    """Live, queued exits run before queued entries at the open, so a sale frees cash for a new position."""
+    from auto_invest.strategies.base import ExitInstruction, Signal, Strategy, last_ts
+
+    class Swap(Strategy):
+        key, name, warmup_bars = "swap", "Swap", 3
+
+        def signals(self, bars, ctx):
+            out = []
+            for sym, d in bars.items():
+                if (sym == "AAA" and len(d) == 4) or (sym == "BBB" and len(d) == 6):
+                    out.append(Signal(self.key, sym, last_ts(d), entry_price=float(d["close"].iloc[-1]), stop=1.0))
+            return out
+
+        def manage(self, pos, df, ctx):
+            return ExitInstruction("swap", exit=True) if pos.symbol == "AAA" and len(df) == 6 else None
+
+    idx = trading_days(date(2024, 1, 2), 10)
+    flat = np.full(10, 100.0)
+
+    def mk():
+        return pd.DataFrame({"open": flat, "high": flat + 1, "low": flat - 1, "close": flat, "volume": 1e6}, index=idx)
+
+    prof = RiskProfile(name="t", risk_per_trade=1.0, max_position_pct=0.9)
+    rep = BacktestEngine(Swap(), {"AAA": mk(), "BBB": mk()}, prof, slippage=0, commission=0, min_commission=0).run()
+    t = rep.trades.set_index("symbol")
+    assert t.loc["AAA", "closed"] == idx[6] and t.loc["BBB", "qty"] == 900      # not limited to the 10% left in cash

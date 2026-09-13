@@ -176,15 +176,19 @@ broker could not do what it did:
 | Stop raised above the last price after the close | Live clamped it to 0.1% under the price | Clamped only during the session; after the close it is set as computed and fills at the next open, as in the backtester |
 | Realized P&L | Live excluded commissions (win rate, profit factor and half-Kelly counted small losers as winners) | After both commissions |
 | Costs | The SimBroker ignored `SLIPPAGE_PCT` / `COMMISSION_*` settings (same defaults) | Built from the same settings as the backtester |
+| Order at the open | Backtest entered before it executed queued exits (less cash for new positions) | Queued exits first, then entries, as live |
+| Entries allowed per signal run (`ctx.max_new`) | Backtest told strategies 5 even with fewer free slots, so ranking bots (xs_momentum) picked a different subset | min(5, free position slots), as live (found on real bars) |
 
 Before these fixes every one of the 382 trades in the synthetic replay differed (at least by the commissions); after
-them all match.
+them all match. On real bars (`parity`, 20-stock sample, 3 years, all 8 daily bots, 823 trades) the last two rows
+were found after the synthetic test passed: xs_momentum then had 13 differing trades, now 0.
 
 Intended differences (live-only portfolio guards, neutral in the replay and absent from backtests): the circuit breaker
 (drawdown ladder, daily loss, losing streak), sector and correlation caps, the news veto and sentiment sizing tilt,
 half-Kelly sizing, the per-bot 10% drawdown pause and capital slices (a backtest gives one bot the whole account),
-earnings-date filters (no history of earnings dates), and fills from real quotes instead of daily bars. At the open
-the live agent exits before it enters, the backtester enters first; this only matters when cash runs out. Intraday
+earnings-date filters (no history of earnings dates), and fills from real quotes instead of daily bars. When cash runs
+out, the live agent caps an order at the bot's free capital and the broker rejects one it cannot pay, while the
+backtester buys as many shares as the cash allows. Intraday
 bots are not covered by the replay: live they act on each completed 1-minute bar from the stream.
 
 ## Adding a strategy

@@ -192,8 +192,15 @@ class BacktestEngine:
             if prev_day is not None and day != prev_day:
                 self._rf[ts] = self._accrue(prev_ts, (day - prev_day).days)
             prev_day, prev_ts = day, ts
-            # 1) execute pending entries at this bar's open, sized on equity marked at this open
+            # 1) this bar's open, in the live agent's order: entries are sized on equity marked at the open, queued
+            #    exits execute first (freeing cash), then queued entries
             equity_open = self._equity(ts, "open") if self.pending else 0.0
+            for sym in [s for s, q in self.positions.items() if q.pending_exit]:
+                df = self.bars[sym]
+                if ts in df.index:
+                    p = self.positions[sym]
+                    p.bars_held += 1
+                    self._close(sym, float(df.at[ts, "open"]), ts, p.pending_exit)
             for sig in self.pending:
                 df = self.bars.get(sig.symbol)
                 if df is None or ts not in df.index or sig.symbol in self.positions:
@@ -215,9 +222,6 @@ class BacktestEngine:
                 entered = p.opened == ts
                 if not entered:
                     p.bars_held += 1
-                    if p.pending_exit:
-                        self._close(sym, float(bar["open"]), ts, p.pending_exit)
-                        continue
                 # stop/target with the SimBroker's rules; on the entry bar only the stop (broker/fills.py)
                 hit = bracket_exit(float(bar["open"]), float(bar["high"]), float(bar["low"]), p.stop, p.target, entered)
                 if hit:
@@ -333,7 +337,9 @@ class BacktestEngine:
             v = self.regime.asof(ts)
             regime_on = bool(v) if not pd.isna(v) else True
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
-                       held=set(self.positions), max_new=self.max_new, sentiment=self.sentiment)
+                       held=set(self.positions), sentiment=self.sentiment,
+                       # like the live agent: entries allowed now = min(5, free position slots)
+                       max_new=min(self.max_new, max(0, self.profile.max_positions - len(self.positions))))
 
     def _is_session_end(self, sym: str, df: pd.DataFrame, ts) -> bool:
         ends = self._session_end.get(sym)
