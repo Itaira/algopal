@@ -10,8 +10,8 @@ enforces daily-loss and drawdown limits, and a web dashboard shows state and con
 **Status (2026-09-13):** v1 swing layer and v2 fast intraday layer built and backtested; dashboard "Studio"
 retouch (square edges, varied identity colours) with the KINETIC Bots brand, plain-English rulebooks, candle
 charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). anomaly detection runs as
-the bot behavior watchdog. Research on 2026-09-13 (anomaly scanner, freqtrade ideas, LightGBM, grid bot) found no
-new edge; backtests now use a representative sample, full history and the live 2-year window. Runs locally on paper
+the bot behavior watchdog. Research on 2026-09-13 (anomaly scanner, freqtrade ideas, LightGBM, grid bot, SEC insider
+cluster buying) found no new edge; backtests now use a representative sample, full history and the live 2-year window. Runs locally on paper
 money (SimBroker), currently halted by the user's kill switch. Interactive Brokers stays gated behind two explicit
 flags. **Where to pick up: [next-steps.md](next-steps.md).**
 
@@ -33,6 +33,7 @@ flags. **Where to pick up: [next-steps.md](next-steps.md).**
 | [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
+| [insider-buying.md](insider-buying.md) | SEC Form 4 insider cluster buying event study, 2006–2026 (result: no reliable edge for the S&P 500) |
 | [data-sources.md](data-sources.md) | yfinance vs Massive (formerly Polygon) check; insiders / fund filings (SEC Form 4, 13F); TipRanks and analyst ratings |
 | [superpowers/specs/2026-09-13-dashboard-v4-design.md](superpowers/specs/2026-09-13-dashboard-v4-design.md) | Dashboard v4 visual design (current) |
 | [superpowers/specs/2026-09-12-dashboard-redesign-design.md](superpowers/specs/2026-09-12-dashboard-redesign-design.md) | Dashboard v3 design (structure, API, optimizer) |

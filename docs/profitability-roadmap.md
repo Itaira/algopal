@@ -72,10 +72,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   (2012 onward). Event study after the rating date on both samples, plus firms ranked by their past calls (no
   look-ahead). A filter or bot only if it beats SPY on both samples. See [data-sources.md](data-sources.md) and
   [next-steps.md](next-steps.md).
-- [ ] **Insider cluster buying (SEC Form 4).** Several insiders buying in the open market within weeks has the best
-  evidence of the "follow the smart money" ideas. Load the SEC insider data sets (free, 2006 onward), event-study the
-  return after the filing date, and build a bot only if it beats SPY in both halves. 13F fund holdings are slower
-  (45-day lag) and weaker; congress trades have no reliable edge. See [data-sources.md](data-sources.md).
+- [x] **Insider cluster buying (SEC Form 4).** Tested 2026-09-13 on SEC data 2006–2026 (~50 clusters a year across the
+  S&P 500, ~7 a year on an 80-stock sample): no reliable edge. Nothing at 5/20 days; the 60-day drift over the
+  universe is +1.4% (t 2.6) overall but +1.0% (t 1.5) after 2016 and negative since 2021. CEO/CFO buys are strongest
+  but fading too. Not built; at most a small "smart score" add-on later. See [insider-buying.md](insider-buying.md).
 - [x] **Machine-learning ranker (freqtrade FreqAI style).** Gradient boosting and tuned LightGBM, walk-forward, two
   samples: no edge over simple 12-1 momentum; the "big rise" model only learned volatility. Not built.
 - [x] **Grid bot (GitHub grid-bot projects).** Long-only ETF grid vs buy-and-hold: lower Sharpe out of sample

@@ -30,6 +30,18 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 | Massive (ex-Polygon) API | Free plan: same prices as yfinance; value = 2 years of intraday bars | [data-sources.md](data-sources.md) |
 | Smart-money sites (HedgeFollow, TIKR) and TipRanks | Repackaged SEC / analyst data; plan to test the free sources instead | [data-sources.md](data-sources.md) |
 | Data fixes | Representative sample, history backfill, data package committed | roadmap Phase 0 |
+| Insider cluster buying (SEC Form 4, 2006–2026) | No reliable edge: 60-day drift fades after 2016, negative since 2021. Not built | [insider-buying.md](insider-buying.md) |
+
+## In flight (started 2026-09-13, parallel agents in `.claude/worktrees/`)
+
+Each agent works on its own branch and a private DB copy; merge each branch into `main` after review.
+
+- Analyst ratings study (item 1 below), Opus 5 (Fable 5.1 was over its usage limit).
+- Massive intraday backfill and re-test of the 6 intraday bots (item 3), Sonnet 5. Provider committed; the 2-year
+  download runs in its worktree. Its bars must be copied into the main DB with the ATTACH command in its report.
+- Phase 0 leftovers (item 5), Opus 5: holidays, cash interest, benchmarks, parity test, faster engine.
+- Item 6 (optimizer re-run) waits for items 3 and 5 to merge.
+- SEC downloads need `SEC_USER_AGENT` (the user's email, approved for sec.gov only) in `.env`.
 
 ## Next steps, in priority order
 
@@ -41,9 +53,8 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
    - "Star" analysts without look-ahead: rank each firm by the excess return after its past calls, recomputed each
      year from earlier data only; test calls from top-ranked firms separately.
    - Build a filter or bot only if it beats SPY and holds on both samples and in the recent years.
-2. **Insider cluster buying (SEC Form 4)**: SEC Insider Transactions Data Sets (free quarterly ZIPs, 2006 →
-   2026Q2). Cluster = at least 2 insiders, open-market purchases (code P), at least $100k, within 30 days. Event study
-   from the filing date. Could later combine with item 1 into a home-made "smart score".
+2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).
+   Only reuse: a CEO/CFO-buy point in a "smart score", if the analyst-ratings signal holds on its own.
 3. **Two years of intraday history from Massive**: backfill 5-minute bars for the intraday universe (free plan:
    5 requests/min, ~2 requests per symbol, ~35 min for 80 symbols; cache in SQLite), then re-run the 6 intraday bots
    on ~500 sessions instead of 7–26. Needs a small `MassiveProvider` (`GET /v2/aggs/ticker/{sym}/range/5/minute/
@@ -56,8 +67,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 ## Open questions for the user
 
-- Go ahead with next steps 1 and 2 (analyst ratings and insider buying studies)?
-- Push the 24 commits to GitHub?
+- Push the local commits to GitHub?
 - Resume trading after the kill switch (paper), and with which allocations?
 
 ## Working notes (gotchas)
