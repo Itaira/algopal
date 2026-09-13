@@ -46,6 +46,7 @@ class BacktestReport:
     metrics: dict
     params: dict
     config: dict
+    rf: pd.Series | None = None        # per-bar risk-free return (the cash interest rate), for Sharpe on excess returns
 
     def points(self, series: pd.Series, max_points: int = 1500) -> list[list]:
         """[[time, value], ...] downsampled to at most max_points (the same points for any curve on this index)."""
@@ -102,6 +103,7 @@ class BacktestEngine:
         self.cash_yield = cash_yield
         self.interest = 0.0
         self._rates_used: list[float] = []
+        self._rf: dict = {}                # bar ts -> risk-free return credited at that bar
         self._bar = 0
         self.positions: dict[str, BTPosition] = {}
         self.pending: list = []
@@ -180,7 +182,7 @@ class BacktestEngine:
             # 0) interest on the cash held overnight (per calendar day since the previous session)
             day = ts.date() if self.strategy.timeframe == "daily" else ts.tz_convert(ET).date()
             if prev_day is not None and day != prev_day:
-                self._accrue(prev_ts, (day - prev_day).days)
+                self._rf[ts] = self._accrue(prev_ts, (day - prev_day).days)
             prev_day, prev_ts = day, ts
             # 1) execute pending entries at this bar's open
             for sig in self.pending:
@@ -283,12 +285,13 @@ class BacktestEngine:
         equity = pd.Series(dict(self.equity_curve)).sort_index()
         trades = pd.DataFrame(self.trades)
         ppy = {"daily": 252, "5m": 252 * 78, "1m": 252 * 390}.get(self.strategy.timeframe, 252)
-        metrics = m.compute(equity, trades, ppy)
+        rf = pd.Series(self._rf, dtype=float).reindex(equity.index).fillna(0.0) if self._rf else None
+        metrics = m.compute(equity, trades, ppy, rf=rf)
         metrics.update(interest_earned=float(self.interest), interest_return=float(self.interest / self.start_cash),
                        total_return_ex_interest=float((equity.iloc[-1] - self.interest) / self.start_cash - 1)
                        if len(equity) else 0.0,
                        cash_yield_avg=float(np.mean(self._rates_used)) if self._rates_used else 0.0)
-        return BacktestReport(strategy=self.strategy.key, equity=equity, trades=trades,
+        return BacktestReport(strategy=self.strategy.key, equity=equity, trades=trades, rf=rf,
                               metrics=metrics, params=self.strategy.params,
                               config=dict(starting_cash=self.start_cash, slippage=self.slip, commission=self.comm,
                                           profile=self.profile.name, symbols=sorted(self.bars),
@@ -304,13 +307,16 @@ class BacktestEngine:
             return float(v) if v == v else 0.0
         return float(r or 0.0)
 
-    def _accrue(self, ts, days: int) -> None:
+    def _accrue(self, ts, days: int) -> float:
+        """Credit interest on cash for `days` calendar days; returns the risk-free return of the period."""
         rate = self._rate(ts)
         self._rates_used.append(rate)
-        if self.cash > 0 and rate > 0:
-            amount = self.cash * growth(rate, days)
+        g = growth(rate, days)
+        if self.cash > 0 and g > 0:
+            amount = self.cash * g
             self.cash += amount
             self.interest += amount
+        return g
 
     def _ctx(self, ts) -> Context:
         regime_on = True

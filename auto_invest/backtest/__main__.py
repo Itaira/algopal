@@ -74,7 +74,7 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     payload = rep.to_dict()
     try:
         bar = None if strat.timeframe == "daily" else pd.Timedelta(minutes=int((interval or strat.timeframe).rstrip("m")))
-        bench, curves = benchmark.for_backtest(rep.equity, provider, years if bar is None else 1, bar)
+        bench, curves = benchmark.for_backtest(rep.equity, provider, years if bar is None else 1, bar, rf=rep.rf)
         payload["benchmarks"] = bench
         payload["metrics"]["return_per_dd"] = bench["bot"]["return_per_dd"]
         payload["benchmark_equity"] = {k: rep.points(v) for k, v in curves.items()}

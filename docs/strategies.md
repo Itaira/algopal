@@ -164,6 +164,8 @@ Every backtest also reports (`auto_invest/backtest/benchmark.py`, `cash.py`):
 - **Cash interest.** Idle cash earns the 13-week T-bill yield of each day (Yahoo `^IRX`, about 0% in 2021 and 5% in
   2023; constant `CASH_YIELD` when the history is unavailable), compounded per calendar day. Metrics:
   `interest_earned`, `interest_return`, `total_return_ex_interest` (what trading alone added) and `cash_yield_avg`.
+  Sharpe and Sortino are computed on returns in excess of that same T-bill rate (the textbook definition), so interest
+  on idle cash does not show up as skill; the optimizer and the benchmarks use the same convention.
 - **Benchmarks on the same dates.** SPY bought at the first close and held, and 60/40 SPY/AGG rebalanced at each new
   month, both frictionless with dividends. `benchmarks.spy` / `benchmarks.sixty_forty` hold their total return, CAGR,
   Sharpe, max drawdown and return per drawdown (CAGR / |max DD|, the Calmar ratio), plus the bot's `excess_return`

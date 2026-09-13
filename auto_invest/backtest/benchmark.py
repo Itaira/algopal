@@ -54,26 +54,30 @@ def _finite(x: float) -> float | None:
     return float(x) if x is not None and math.isfinite(x) else None
 
 
-def summary(equity: pd.Series, periods_per_year: int = 252) -> dict:
+def summary(equity: pd.Series, periods_per_year: int = 252, rf: pd.Series | None = None) -> dict:
+    """Total return, CAGR, Sharpe (on returns in excess of the risk-free rate rf), max drawdown, return per drawdown."""
+    from .metrics import excess_returns
+
     eq = equity.dropna()
     if len(eq) < 2 or eq.iloc[0] <= 0:
         return dict(total_return=0.0, cagr=0.0, sharpe=0.0, max_drawdown=0.0, return_per_dd=None)
     total = eq.iloc[-1] / eq.iloc[0] - 1
     years = len(eq) / periods_per_year                      # same convention as metrics.compute
     cagr = (1 + total) ** (1 / years) - 1 if total > -1 else -1.0
-    rets = eq.pct_change().dropna()
+    rets = excess_returns(eq, rf)
     sd = rets.std()
-    sharpe = float(rets.mean() / sd * np.sqrt(periods_per_year)) if sd and sd > 0 else 0.0
+    sharpe = float(rets.mean() / sd * np.sqrt(periods_per_year)) if sd and sd > 1e-12 else 0.0
     mdd = float((eq / eq.cummax() - 1).min())
     return dict(total_return=float(total), cagr=float(cagr), sharpe=sharpe, max_drawdown=mdd,
                 return_per_dd=_finite(cagr / abs(mdd)) if mdd < 0 else None)
 
 
-def compare(bot: pd.Series, benchmarks: dict[str, pd.Series], periods_per_year: int = 252) -> dict:
+def compare(bot: pd.Series, benchmarks: dict[str, pd.Series], periods_per_year: int = 252,
+            rf: pd.Series | None = None) -> dict:
     """Metrics for the bot and each benchmark on the same curve dates, with the bot's excess over each."""
-    out = {"bot": summary(bot, periods_per_year)}
+    out = {"bot": summary(bot, periods_per_year, rf)}
     for key, eq in benchmarks.items():
-        s = summary(eq, periods_per_year)
+        s = summary(eq, periods_per_year, rf)
         s.update(label=LABELS.get(key, key), excess_return=out["bot"]["total_return"] - s["total_return"],
                  excess_cagr=out["bot"]["cagr"] - s["cagr"])
         out[key] = s
@@ -81,7 +85,7 @@ def compare(bot: pd.Series, benchmarks: dict[str, pd.Series], periods_per_year: 
 
 
 def for_backtest(equity: pd.Series, provider, years: int, intraday_bar: pd.Timedelta | None = None,
-                 periods_per_year: int = 252) -> tuple[dict, dict[str, pd.Series]]:
+                 periods_per_year: int = 252, rf: pd.Series | None = None) -> tuple[dict, dict[str, pd.Series]]:
     """Load SPY and AGG daily closes and build both benchmark curves on the bot's equity dates."""
     bars = provider.get_daily([SPY, BOND], years=max(1, years))
     curves: dict[str, pd.Series] = {}
@@ -92,11 +96,14 @@ def for_backtest(equity: pd.Series, provider, years: int, intraday_bar: pd.Timed
         if bond is not None and len(bond):
             curves["sixty_forty"] = sixty_forty(spy["close"], bond["close"], equity.index, cash, bar=intraday_bar)
     if intraday_bar is None:
-        return compare(equity, curves, periods_per_year), curves
+        return compare(equity, curves, periods_per_year, rf), curves
     # intraday bots: compare on end-of-day values so Sharpe and drawdown use the same daily clock as the benchmarks
     day = equity.index.tz_convert("America/New_York").date
     daily = {k: v.groupby(day).last() for k, v in curves.items()}
     bot = equity.groupby(day).last()
     for s_ in (bot, *daily.values()):
         s_.index = pd.DatetimeIndex(s_.index)
-    return compare(bot, daily, 252), curves
+    rf_day = rf.groupby(day).sum() if rf is not None and len(rf) else None
+    if rf_day is not None:
+        rf_day.index = pd.DatetimeIndex(rf_day.index)
+    return compare(bot, daily, 252, rf_day), curves

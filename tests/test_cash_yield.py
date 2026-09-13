@@ -134,3 +134,21 @@ def test_run_one_reports_cash_yield(tmp_path, monkeypatch):
                       RiskProfile.from_name("moderate"), tmp_path, walk=False)
     assert payload["metrics"]["interest_earned"] > 0
     assert "cash_yield" in payload["config"] and "interest" in payload["note"]
+
+
+def test_sharpe_is_on_returns_above_the_cash_rate():
+    """Interest on idle cash must not look like skill: an account that only holds cash has a Sharpe of 0."""
+    df = daily()
+    rep = BacktestEngine(Idle(), {"AAA": df}, cash_yield=0.05).run()
+    assert rep.metrics["total_return"] > 0.04 and rep.metrics["sharpe"] == 0.0
+    assert rep.rf is not None and rep.rf.sum() == pytest.approx(np.log1p(rep.metrics["total_return"]), rel=0.01)
+
+
+def test_benchmark_sharpe_uses_the_same_risk_free_rate():
+    from auto_invest.backtest import benchmark as bm
+
+    idx = pd.bdate_range("2024-01-02", periods=300, tz="UTC")
+    rng = np.random.default_rng(1)
+    eq = pd.Series(100 * np.cumprod(1 + rng.normal(0.0005, 0.01, 300)), index=idx)
+    rf = pd.Series(0.0002, index=idx)
+    assert bm.summary(eq, rf=rf)["sharpe"] < bm.summary(eq)["sharpe"]

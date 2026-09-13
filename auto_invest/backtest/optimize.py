@@ -61,8 +61,8 @@ def _clean(x):
     return x
 
 
-def _segment(eq: pd.Series, trades: pd.DataFrame) -> dict:
-    m = metrics.compute(eq, trades)
+def _segment(eq: pd.Series, trades: pd.DataFrame, rf: pd.Series | None = None) -> dict:
+    m = metrics.compute(eq, trades, rf=rf)
     dd = m.get("max_drawdown", 0.0) or 0.0
     calmar = (m.get("cagr", 0.0) or 0.0) / abs(dd) if dd < 0 else None     # annual return per unit of worst drawdown
     return dict(ret=_clean(m.get("total_return", 0.0)), sharpe=_clean(m.get("sharpe", 0.0)), calmar=_clean(calmar),
@@ -71,13 +71,15 @@ def _segment(eq: pd.Series, trades: pd.DataFrame) -> dict:
                 profit_factor=_clean(m.get("profit_factor")) if len(trades) else None)
 
 
-def split_metrics(equity: pd.Series, trades: pd.DataFrame, split_ts) -> dict:
+def split_metrics(equity: pd.Series, trades: pd.DataFrame, split_ts, rf: pd.Series | None = None) -> dict:
     """In-sample (before split_ts) and out-of-sample metrics. Intraday equity is reduced to daily closes so
     Sharpe is annualized the same way for every strategy. Trades are assigned by their close time."""
     split_ts = pd.Timestamp(split_ts)
     eq = equity.dropna()
     if len(eq):
         eq = eq.groupby(pd.DatetimeIndex(eq.index).normalize()).last()
+    if rf is not None and len(rf):
+        rf = rf.groupby(pd.DatetimeIndex(rf.index).normalize()).sum()
     is_eq = eq[eq.index < split_ts]
     oos_eq = eq[eq.index >= split_ts]
     if len(is_eq):  # start the out-of-sample curve from the last in-sample value
@@ -90,7 +92,7 @@ def split_metrics(equity: pd.Series, trades: pd.DataFrame, split_ts) -> dict:
         is_tr, oos_tr = trades[closed < split_naive], trades[closed >= split_naive]
     else:
         is_tr = oos_tr = trades
-    return {"is": _segment(is_eq, is_tr), "oos": _segment(oos_eq, oos_tr)}
+    return {"is": _segment(is_eq, is_tr, rf), "oos": _segment(oos_eq, oos_tr, rf)}
 
 
 OBJECTIVES = {"sharpe": "Sharpe", "calmar": "Calmar"}
@@ -136,14 +138,14 @@ def _init_worker(cfg: dict) -> None:
     _W.update(cfg)
 
 
-def _run_candidate(key: str, params: dict) -> tuple[pd.Series, pd.DataFrame]:
+def _run_candidate(key: str, params: dict) -> tuple[pd.Series, pd.DataFrame, pd.Series | None]:
     from .engine import BacktestEngine
 
     strat = get_strategy(key, **params)
     rep = BacktestEngine(strat, _W["bars"], _W["profile"], regime=_W["regime"], slippage=_W["slippage"],
                          commission=_W["commission"], min_commission=_W["min_commission"],
                          cash_yield=_W.get("cash_yield", 0.0)).run()
-    return rep.equity, rep.trades
+    return rep.equity, rep.trades, rep.rf
 
 
 # ---------------- data preparation ----------------
@@ -259,8 +261,8 @@ class OptimizerJobs:
                     for f in done:
                         i = futs[f]
                         try:
-                            eq, trades = f.result()
-                            job["rows"][i].update(split_metrics(eq, trades, data["split"]))
+                            eq, trades, rf = f.result()
+                            job["rows"][i].update(split_metrics(eq, trades, data["split"], rf))
                         except Exception as e:  # noqa: BLE001
                             job["rows"][i]["error"] = str(e)[:300]
                         job["done"] += 1
