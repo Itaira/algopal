@@ -4,14 +4,15 @@ set_prices(). Positions and orders are persisted through Repo so restarts keep s
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
+from .. import clock
 from ..store.repo import Repo
 from .base import Account, BrokerOrder, BrokerPosition, OrderRequest, validate_entry
 
 
 def _now() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    return clock.utcnow_naive()
 
 
 class SimBroker:

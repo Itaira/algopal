@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from ..market_calendar import regular_session_mask, session_close_utc
 from ..risk import fast_exits
 from ..risk.profile import RiskProfile
 from ..risk.sizing import size_position
@@ -74,7 +75,13 @@ class BacktestEngine:
                  min_commission: float = 1.0, regime: pd.Series | None = None, window: int | None = None,
                  sentiment=None, max_new_per_bar: int = 5, entry_filter=None, protections=None):
         self.strategy = strategy
-        self.bars = {s: df for s, df in bars.items() if df is not None and len(df) > strategy.warmup_bars}
+        bars = {s: df for s, df in bars.items() if df is not None and len(df)}
+        if strategy.timeframe != "daily":
+            # intraday: regular NYSE sessions only (no holidays, no bars after a 13:00 early close)
+            bars = {s: df[regular_session_mask(df.index)] for s, df in bars.items()}
+        self.bars = {s: df for s, df in bars.items() if len(df) > strategy.warmup_bars}
+        self._session_end = {s: self._session_ends(df) for s, df in self.bars.items()} \
+            if strategy.timeframe != "daily" else {}
         self.profile = profile or RiskProfile.from_name("moderate")
         self.cash = starting_cash
         self.start_cash = starting_cash
@@ -213,7 +220,7 @@ class BacktestEngine:
                         break
                 if acted:
                     continue
-                if p.exit_at_close and self._is_session_end(df, ts):
+                if p.exit_at_close and self._is_session_end(sym, df, ts):
                     self._close(sym, float(bar["close"]), ts, "moc")
                     continue
                 pos_view = PositionView(symbol=sym, strategy=self.strategy.key, qty=p.qty, avg_price=p.entry,
@@ -276,9 +283,25 @@ class BacktestEngine:
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
                        held=set(self.positions), max_new=self.max_new, sentiment=self.sentiment)
 
-    @staticmethod
-    def _is_session_end(df: pd.DataFrame, ts) -> bool:
+    def _is_session_end(self, sym: str, df: pd.DataFrame, ts) -> bool:
+        ends = self._session_end.get(sym)
         loc = df.index.get_loc(ts)
-        if loc + 1 >= len(df):
-            return True
-        return df.index[loc + 1].date() != ts.date()
+        if ends is not None:
+            return bool(ends[loc])
+        return loc + 1 >= len(df) or df.index[loc + 1].date() != ts.date()
+
+    @staticmethod
+    def _session_ends(df: pd.DataFrame) -> np.ndarray:
+        """Last bar of each session: the bar that reaches the exchange close (16:00 ET, 13:00 on early-close days)
+        or the last bar of that day in the data."""
+        idx = df.index
+        et_days = idx.tz_convert("America/New_York").normalize()
+        last_of_day = np.r_[et_days[1:] != et_days[:-1], True]
+        diffs = np.diff(idx.asi8)
+        step = int(np.median(diffs[diffs > 0])) if (diffs > 0).any() else 0
+        close_of = {}
+        for d in et_days.unique():
+            c = session_close_utc(pd.Timestamp(d).tz_convert("UTC") + pd.Timedelta(hours=12))
+            close_of[d] = c.value if c is not None else np.iinfo(np.int64).max
+        closes = np.array([close_of[d] for d in et_days], dtype=np.int64)
+        return last_of_day | (idx.asi8 + step >= closes)

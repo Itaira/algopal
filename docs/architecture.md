@@ -61,8 +61,16 @@ run.py ─► auto_invest.app.create_app()
 - Daily strategies see **completed** daily bars only (today's partial bar is dropped while the market
   is open). Default `DAILY_EXECUTION=next_open`: signals are computed after the close and executed at
   the next open. `immediate` executes at the current quote during market hours (demo-friendly).
-- Intraday (5-min) strategies run every 60 s during market hours and flatten at 15:55 ET.
-- Market hours: NYSE 9:30–16:00 ET, weekdays (holidays not modelled in v1).
+- Intraday (5-min) strategies run every 60 s during market hours and flatten 5 minutes before the close
+  (15:55 ET, 12:55 on early-close days); fast agents stop new entries 15 minutes before the close and working
+  buy-stops are cancelled 30 minutes before it.
+- Market hours come from the NYSE exchange calendar (`auto_invest/market_calendar.py`, backed by
+  `exchange_calendars` XNYS): exchange holidays have no session (no signals, no "after the close" run, the next
+  open skips them) and early closes end at 13:00 ET. The dashboard clock shows `holiday` / `early_close` flags.
+- Intraday backtests keep only bars inside regular sessions (holidays and bars after an early close are
+  dropped) and flatten `exit_at_close` positions on the last bar before the calendar close.
+- Time comes from `auto_invest/clock.py` (`clock.now()`); tests and the replay harness freeze it to run the
+  real agents at a historical moment.
 
 ## Agent supervision
 

@@ -2,11 +2,12 @@
 SimBroker (so stops, targets and buy-stop entries fill intrabar) and cancels stale entry orders."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 
+from .. import clock
 from ..broker.sim import SimBroker
 from .base import BaseAgent
-from .market_hours import is_market_open, now_et
+from .market_hours import is_market_open, minutes_to_close
 
 
 class StreamAgent(BaseAgent):
@@ -34,8 +35,8 @@ class StreamAgent(BaseAgent):
 
     async def _cancel_stale_entries(self) -> int:
         n = 0
-        now = datetime.now(UTC)
-        late = now_et().hour * 60 + now_et().minute >= 15 * 60 + 30
+        now = clock.now()
+        late = minutes_to_close() <= 30    # from 15:30 ET, or 12:30 on an early-close day
         for o in await self.orch.broker.get_open_orders():
             if o.role != "entry" or o.request.order_type != "stop":
                 continue

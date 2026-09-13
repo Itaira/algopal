@@ -5,13 +5,14 @@ import hashlib
 import json
 import math
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pandas as pd
 from sqlalchemy import Engine, delete, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
+from .. import clock
 from . import models as m
 from .db import init_db, make_session_factory
 
@@ -19,7 +20,7 @@ BAR_COLS = ["open", "high", "low", "close", "volume"]
 
 
 def utcnow() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)
+    return clock.utcnow_naive()
 
 
 def _naive(ts) -> datetime:

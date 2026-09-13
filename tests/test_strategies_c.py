@@ -3,6 +3,7 @@ import pandas as pd
 
 from auto_invest.backtest.engine import BacktestEngine
 from auto_invest.data.fake_provider import FakeProvider
+from auto_invest.market_calendar import regular_session_mask
 from auto_invest.risk.profile import RiskProfile
 from auto_invest.strategies.base import Context, PositionView
 from auto_invest.strategies.earnings_gap import EarningsGap
@@ -128,7 +129,8 @@ def test_smoke_backtests_run():
     fp = FakeProvider(seed=1)
     intra = fp.get_intraday(["AAPL", "MSFT", "SPY"], days=20)
     rep = BacktestEngine(ORBStocksInPlay(), intra, RiskProfile.from_name("moderate")).run()
-    assert len(rep.equity) == 78 * 20 and np.isfinite(rep.equity.iloc[-1])
+    # the engine keeps regular NYSE sessions only (a synthetic weekday that is an exchange holiday is dropped)
+    assert len(rep.equity) == int(regular_session_mask(intra["AAPL"].index).sum()) and np.isfinite(rep.equity.iloc[-1])
     dly = fp.get_daily(["AAPL", "MSFT", "SPY"], years=2)
     rep = BacktestEngine(EarningsGap(), dly, RiskProfile.from_name("moderate")).run()
     assert len(rep.equity) == 504 and np.isfinite(rep.equity.iloc[-1])

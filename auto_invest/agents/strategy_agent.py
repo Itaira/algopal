@@ -2,10 +2,9 @@
 through the Broker and manages open positions (trailing stops, time stops, signal exits, MOC)."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pandas as pd
 
+from .. import clock
 from ..broker.base import BrokerError, OrderRequest
 from ..risk import fast_exits
 from ..risk.sizing import kelly_from_trades, size_position
@@ -92,7 +91,7 @@ class StrategyAgent(BaseAgent):
     def context(self) -> Context:
         held = {p["symbol"] for p in self.repo.open_positions(self.strategy.key)}
         room = max(0, self.orch.profile.max_positions - len(self.repo.open_positions()))
-        return Context(regime_on=self.orch.regime_on, now=pd.Timestamp(datetime.now(UTC)), equity=self.orch.equity,
+        return Context(regime_on=self.orch.regime_on, now=pd.Timestamp(clock.now()), equity=self.orch.equity,
                        held=held, max_new=min(room, 5), sentiment=self.orch.sentiment,
                        earnings_within=self.orch.earnings_within, sector=self.orch.sector_of)
 
@@ -241,7 +240,7 @@ class StrategyAgent(BaseAgent):
                                  "initial_risk": entry - sig.stop, "signal_ts": str(sig.ts),
                                  "timeframe": self.strategy.timeframe, "exit_plan": sig.exit_plan(),
                                  "entry_valid_bars": sig.meta.get("entry_valid_bars"),
-                                 "created_at": datetime.now(UTC).isoformat()})
+                                 "created_at": clock.now().isoformat()})
         try:
             order = await self.orch.broker.submit_bracket(req)
         except BrokerError as e:
