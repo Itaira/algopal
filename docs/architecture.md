@@ -38,7 +38,9 @@ run.py ─► auto_invest.app.create_app()
 5. **ManagerLoop** refreshes quotes every minute, pushes them into SimBroker (stops/targets evaluated),
    evaluates the breaker, writes equity snapshots.
 6. **StrategyAgent.manage_positions** calls `strategy.manage(position, bars, ctx)` every cycle: trailing
-   stops (chandelier), breakeven, time stops, signal exits, MOC for intraday.
+   stops (chandelier, from the highest high since the entry bar), breakeven, time stops, signal exits, MOC for
+   intraday. A daily bot's exit decided outside market hours is queued and executes at the next open, as in the
+   backtester.
 
 ## Fast intraday layer (v2)
 
@@ -59,7 +61,7 @@ run.py ─► auto_invest.app.create_app()
 ## Timing rules
 
 - Daily strategies see **completed** daily bars only (today's partial bar is dropped while the market
-  is open). Default `DAILY_EXECUTION=next_open`: signals are computed after the close and executed at
+  is open), exactly the last 504 of them, the backtester's window. Default `DAILY_EXECUTION=next_open`: signals are computed after the close and executed at
   the next open. `immediate` executes at the current quote during market hours (demo-friendly).
 - Intraday (5-min) strategies run every 60 s during market hours and flatten 5 minutes before the close
   (15:55 ET, 12:55 on early-close days); fast agents stop new entries 15 minutes before the close and working
@@ -98,4 +100,6 @@ allocations, enabled agents, manual halt, SimBroker cash) live in `settings` and
 providers, risk engine, SimBroker fills/brackets/restarts, backtester semantics, every strategy (fire and
 no-fire cases plus backtest smoke), sentiment (rule + fake Claude client + fallback), forecasting, agents
 (scanner, research, strategy entry/manage, breaker, kill/resume, persistence), API and WebSocket, and the
-IBKR adapter against a fake IB object. Run `uv run pytest -q`.
+IBKR adapter against a fake IB object, and backtest-vs-live parity: the live agent replayed through the
+SimBroker must make the backtester's trades (`backtest/replay.py`, see
+[strategies.md](strategies.md#backtest-vs-live-parity)). Run `uv run pytest -q`.

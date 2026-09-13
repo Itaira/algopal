@@ -22,8 +22,28 @@ async def test_bracket_buy_costs_and_stop_fill():
     assert acct.equity == pytest.approx(b.cash + 100 * 100.0)
     fills = b.on_bar("AAA", {"open": 99, "high": 99.5, "low": 94, "close": 94.5})
     assert len(fills) == 1 and fills[0].role == "stop"
-    assert fills[0].filled_price == pytest.approx(94.5 * (1 - 0.0005))  # gapped through: fills at close
+    assert fills[0].filled_price == pytest.approx(95 * (1 - 0.0005))    # traded through the stop: fills at the stop
     assert repo.open_positions() == [] and repo.closed_positions()[0]["exit_reason"] == "stop"
+    # realized P&L is after both commissions, like the backtester's
+    assert repo.closed_positions()[0]["realized_pnl"] == pytest.approx((95 * (1 - 0.0005) - 100.05) * 100 - 2.0)
+
+
+async def test_gap_below_the_stop_fills_at_the_open():
+    _, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, take_profit=110))
+    fills = b.on_bar("AAA", {"open": 93, "high": 96, "low": 92, "close": 95.5})
+    assert fills[0].role == "stop" and fills[0].filled_price == pytest.approx(93 * (1 - 0.0005))
+
+
+async def test_gap_above_the_target_fills_at_the_open_or_quote():
+    _, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, take_profit=110))
+    fills = b.on_bar("AAA", {"open": 112, "high": 113, "low": 111, "close": 112})
+    assert fills[0].role == "target" and fills[0].filled_price == pytest.approx(112 * (1 - 0.0005))
+    _, b = mk()
+    await b.submit_bracket(OrderRequest("AAA", 10, "buy", stop_loss=95, take_profit=110))
+    fills = b.set_prices({"AAA": 111.0})                                 # a quote above the limit fills at the quote
+    assert fills[0].role == "target" and fills[0].filled_price == pytest.approx(111 * (1 - 0.0005))
 
 
 async def test_target_fill_and_stop_priority():
@@ -76,9 +96,10 @@ async def test_partial_exit_reduces_position_and_records_pnl():
     assert o.filled_qty == 40 and b.positions["AAA"]["qty"] == 60
     pos = repo.open_positions("s")[0]
     assert pos["qty"] == 60 and pos["meta"]["partials"][0]["qty"] == 40
-    assert pos["meta"]["realized_partial"] == pytest.approx((105 * (1 - 0.0005) - 100.05) * 40)
+    assert pos["meta"]["realized_partial"] == pytest.approx((105 * (1 - 0.0005) - 100.05) * 40 - 1.0)
     b.set_prices({"AAA": 110})
     await b.submit_exit("AAA", 60, "exit")
     closed = repo.closed_positions("s")[0]
-    assert closed["realized_pnl"] == pytest.approx(pos["meta"]["realized_partial"] + (110 * (1 - 0.0005) - 100.05) * 60)
+    assert closed["realized_pnl"] == pytest.approx(pos["meta"]["realized_partial"] + (110 * (1 - 0.0005) - 100.05) * 60
+                                                   - 1.0 - 1.0)            # exit and entry commissions
     assert repo.closed_positions_today("s") and repo.positions_opened_today("s") == 1

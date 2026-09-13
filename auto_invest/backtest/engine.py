@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from ..broker.fills import bracket_exit
 from ..market_calendar import ET, regular_session_mask, session_close_utc
 from ..risk import fast_exits
 from ..risk.profile import RiskProfile
@@ -118,11 +119,16 @@ class BacktestEngine:
         idx = pd.DatetimeIndex(sorted(set().union(*[df.index for df in self.bars.values()])))
         return idx
 
-    def _equity(self, ts) -> float:
+    def _equity(self, ts, field: str = "close") -> float:
+        """Cash plus positions marked at this bar's close, or at its open (field="open": what the live agent sees
+        when it sizes entries at the open; a symbol without a bar at ts keeps its last close)."""
         val = self.cash
         for sym, p in self.positions.items():
             df = self.bars[sym]
-            px = df["close"].asof(ts) if ts >= df.index[0] else p.entry
+            if field == "open" and ts in df.index:
+                px = float(df.at[ts, "open"])
+            else:
+                px = df["close"].asof(ts) if ts >= df.index[0] else p.entry
             val += p.qty * (px if not np.isnan(px) else p.entry)
         return val
 
@@ -148,9 +154,10 @@ class BacktestEngine:
         if self.protections is not None:
             self.protections.on_close(self._bar, sym, reason, self.trades[-1]["ret"])
 
-    def _open(self, sig, px: float, ts):
-        equity = self._equity(ts)
-        qty = size_position(equity, px, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
+    def _open(self, sig, px: float, ts, equity: float, ref: float):
+        """Fill at px (+ slippage). Size and initial risk use `ref`, the price the live agent sizes with: the open
+        for market orders, the trigger for buy-stops."""
+        qty = size_position(equity, ref, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
         if qty <= 0:
             return
         fill = px * (1 + self.slip)
@@ -163,11 +170,11 @@ class BacktestEngine:
             cost = fill * qty + self._commission(qty)
         self.cash -= cost
         self.positions[sig.symbol] = BTPosition(symbol=sig.symbol, qty=qty, entry=fill, stop=sig.stop,
-                                                target=sig.target, opened=ts, initial_risk=fill - sig.stop,
+                                                target=sig.target, opened=ts, initial_risk=ref - sig.stop,
                                                 highest=fill, hold_max_bars=sig.hold_max_bars,
                                                 exit_at_close=sig.exit_at_close, plan=sig.exit_plan(),
                                                 meta={"entry_comm": self._commission(qty), "equity_at_entry": equity,
-                                                      "initial_risk": fill - sig.stop, **sig.meta})
+                                                      "initial_risk": ref - sig.stop, **sig.meta})
 
     # ---- main loop ----
     def run(self) -> BacktestReport:
@@ -176,6 +183,7 @@ class BacktestEngine:
                              f"bars of history; fetch more history or use a larger bar interval")
         timeline = self._timeline()
         warm = self.strategy.warmup_bars
+        daily = self.strategy.timeframe == "daily"
         prev_day = None
         for i, ts in enumerate(timeline):
             self._bar = i
@@ -184,16 +192,17 @@ class BacktestEngine:
             if prev_day is not None and day != prev_day:
                 self._rf[ts] = self._accrue(prev_ts, (day - prev_day).days)
             prev_day, prev_ts = day, ts
-            # 1) execute pending entries at this bar's open
+            # 1) execute pending entries at this bar's open, sized on equity marked at this open
+            equity_open = self._equity(ts, "open") if self.pending else 0.0
             for sig in self.pending:
                 df = self.bars.get(sig.symbol)
                 if df is None or ts not in df.index or sig.symbol in self.positions:
                     continue
                 bar = df.loc[ts]
                 if sig.entry_type == "market":
-                    self._open(sig, float(bar["open"]), ts)
+                    self._open(sig, float(bar["open"]), ts, equity_open, ref=float(bar["open"]))
                 elif sig.entry_type == "stop" and float(bar["high"]) >= sig.entry_price:
-                    self._open(sig, max(float(bar["open"]), sig.entry_price), ts)
+                    self._open(sig, max(float(bar["open"]), sig.entry_price), ts, equity_open, ref=sig.entry_price)
             self.pending = []
 
             # 2) manage open positions on this bar: stops/targets on high/low, then strategy exits
@@ -203,22 +212,19 @@ class BacktestEngine:
                 if ts not in df.index:
                     continue
                 bar = df.loc[ts]
-                if p.opened == ts:
-                    # entered this bar: only a same-bar stop can hit (conservative), no target
-                    if float(bar["low"]) <= p.stop:
-                        self._close(sym, min(p.stop, float(bar["close"])) if float(bar["open"]) > p.stop else float(bar["open"]), ts, "stop")
+                entered = p.opened == ts
+                if not entered:
+                    p.bars_held += 1
+                    if p.pending_exit:
+                        self._close(sym, float(bar["open"]), ts, p.pending_exit)
+                        continue
+                # stop/target with the SimBroker's rules; on the entry bar only the stop (broker/fills.py)
+                hit = bracket_exit(float(bar["open"]), float(bar["high"]), float(bar["low"]), p.stop, p.target, entered)
+                if hit:
+                    self._close(sym, hit[0], ts, hit[1])
                     continue
-                p.bars_held += 1
+                # like the live agent, the position is managed on every completed bar including the entry bar
                 p.highest = max(p.highest, float(bar["high"]))
-                if p.pending_exit:
-                    self._close(sym, float(bar["open"]), ts, p.pending_exit)
-                    continue
-                if float(bar["low"]) <= p.stop:
-                    self._close(sym, min(float(bar["open"]), p.stop), ts, "stop")
-                    continue
-                if p.target is not None and float(bar["high"]) >= p.target:
-                    self._close(sym, max(float(bar["open"]), p.target), ts, "target")
-                    continue
                 loc = df.index.get_loc(ts)
                 hist = df.iloc[max(0, loc + 1 - self.window): loc + 1]
                 acted = False
@@ -231,7 +237,10 @@ class BacktestEngine:
                     elif act.kind == "stop" and act.new_stop is not None and act.new_stop > p.stop:
                         p.stop = act.new_stop
                     elif act.kind == "exit":
-                        self._close(sym, float(bar["close"]), ts, act.reason)
+                        if daily:
+                            p.pending_exit = act.reason      # decided on the close, executed at the next open (live)
+                        else:
+                            self._close(sym, float(bar["close"]), ts, act.reason)
                         acted = True
                         break
                 if acted:

@@ -24,9 +24,11 @@ log = logging.getLogger("backtest")
 
 
 def regime_series(spy: pd.DataFrame) -> pd.Series:
-    from ..data.indicators import sma
+    """The live orchestrator's risk-on flag (strategies/regime_etf.py): SPY above its 200-day SMA and its 12-month
+    return above the T-bill hurdle. Before 2026-09-13 backtests used a 0% hurdle while the live engine used 4.5%."""
+    from ..strategies.regime_etf import regime_series as live_regime
 
-    return (spy["close"] > sma(spy["close"], 200)) & (spy["close"].pct_change(252) > 0)
+    return live_regime(spy)
 
 
 def parse_params(text: str | None) -> dict:
@@ -141,6 +143,40 @@ def run_bias(provider, strategy: str = "all", n_dates: int = 60) -> dict:
     return report
 
 
+def run_parity(provider, strategy: str = "all", n_symbols: int = 20, years: int = 3) -> dict:
+    """Replay the live StrategyAgent over real daily bars and compare its trades with the backtester's
+    (backtest/replay.py). Costs, cash yield and profile as in `run`, with the live-only guards neutral."""
+    import time as _time
+    from dataclasses import replace
+
+    from .replay import LiveReplay, compare
+
+    settings = get_settings()
+    uni = [u["symbol"] for u in load_universe(settings.data_dir)]
+    keys = [k for k in all_strategies() if get_strategy(k).timeframe == "daily"] if strategy == "all" else [strategy]
+    profile = replace(RiskProfile.from_name(settings.risk_profile), kelly_cap=False, sentiment_veto=False)
+    spy = provider.get_daily(["SPY"], years=years)["SPY"]
+    regime = regime_series(spy)
+    costs = dict(slippage=settings.slippage_pct, commission=settings.commission_per_share,
+                 min_commission=settings.min_commission, cash_yield=settings.cash_yield)
+    out = {}
+    for k in keys:
+        syms = representative_sample(get_strategy(k).universe(uni), n_symbols)
+        bars = provider.get_daily(syms, years=years)
+        t0 = _time.time()
+        eng = BacktestEngine(get_strategy(k), bars, profile, regime=regime, **costs).run()
+        rep = LiveReplay(get_strategy(k), bars, profile, regime=regime, **costs)
+        live = rep.run()
+        diffs = compare(eng.trades, live, eng.trades, rep.open_positions())
+        n = int((eng.trades["reason"] != "end").sum()) if len(eng.trades) else 0
+        out[k] = dict(trades=n, live_trades=len(live), differences=diffs, seconds=round(_time.time() - t0, 1))
+        log.info("%s: %d backtest trades, %d live trades, %d differences (%.0fs)%s", k, n, len(live), len(diffs),
+                 _time.time() - t0, "".join(f"\n  {d}" for d in diffs[:10]))
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/parity.json").write_text(json.dumps(out, default=str, indent=1))
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="auto_invest.backtest")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -162,6 +198,10 @@ def main(argv=None):
     b = sub.add_parser("bias", help="look-ahead and warm-up bias checks (after freqtrade's analysis tools)")
     b.add_argument("--strategy", default="all")
     b.add_argument("--dates", type=int, default=60)
+    pp = sub.add_parser("parity", help="replay the live agent over real bars and compare trades with the backtester")
+    pp.add_argument("--strategy", default="all")
+    pp.add_argument("--symbols", type=int, default=20, help="size of the representative sample")
+    pp.add_argument("--years", type=int, default=3)
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
@@ -175,6 +215,9 @@ def main(argv=None):
         provider = YFinanceProvider(repo)
     if args.cmd == "bias":
         run_bias(provider, args.strategy, args.dates)
+        return
+    if args.cmd == "parity":
+        run_parity(provider, args.strategy, args.symbols, args.years)
         return
     profile = RiskProfile.from_name(args.profile or settings.risk_profile)
     symbols = args.symbols.split(",") if args.symbols else None

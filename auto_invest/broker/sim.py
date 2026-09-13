@@ -6,11 +6,14 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+import pandas as pd
+
 from .. import clock
 from ..backtest.cash import growth
 from ..market_calendar import ET
 from ..store.repo import Repo
 from .base import Account, BrokerOrder, BrokerPosition, OrderRequest, validate_entry
+from .fills import bracket_exit
 
 
 def _now() -> datetime:
@@ -38,7 +41,8 @@ class SimBroker:
         self.positions: dict[str, dict] = {}
         for p in repo.open_positions():
             self.positions[p["symbol"]] = dict(qty=p["qty"], avg_price=p["avg_price"], stop=p["stop"],
-                                               target=p["target"], strategy=p["strategy"], highest=p["highest"])
+                                               target=p["target"], strategy=p["strategy"], highest=p["highest"],
+                                               opened=datetime.fromisoformat(p["opened"]))
             self.prices.setdefault(p["symbol"], p["avg_price"])
 
     # ---------- lifecycle ----------
@@ -60,25 +64,31 @@ class SimBroker:
             if px is None or px <= 0:
                 continue
             self.prices[sym] = float(px)
-            fills.extend(self._check_exits(sym, low=px, high=px, close=px))
+            fills.extend(self._check_exits(sym, px, px, px))
         return fills
 
-    def on_bar(self, symbol: str, bar) -> list[BrokerOrder]:
-        """Evaluate stop/target against a completed bar (open/high/low/close). Stop wins if both hit."""
+    def on_bar(self, symbol: str, bar, ts=None) -> list[BrokerOrder]:
+        """Evaluate stop/target against a completed bar (open/high/low/close) with the backtester's rules
+        (broker/fills.py): gaps fill at the open, stop first when both are hit, and on the bar the position was
+        entered only the stop counts. `ts` is the bar's start time (defaults to the Series name)."""
         self.prices[symbol] = float(bar["close"])
-        return self._check_exits(symbol, low=float(bar["low"]), high=float(bar["high"]), close=float(bar["close"]))
+        ts = ts if ts is not None else getattr(bar, "name", None)
+        entered = False
+        pos = self.positions.get(symbol)
+        if pos is not None and ts is not None and pos.get("opened") is not None:
+            t = pd.Timestamp(ts)
+            t = t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+            entered = pd.Timestamp(pos["opened"]) >= t
+        return self._check_exits(symbol, float(bar["open"]), float(bar["high"]), float(bar["low"]), entered)
 
-    def _check_exits(self, symbol: str, low: float, high: float, close: float) -> list[BrokerOrder]:
+    def _check_exits(self, symbol: str, open_: float, high: float, low: float,
+                     entered_this_bar: bool = False) -> list[BrokerOrder]:
         pos = self.positions.get(symbol)
         if not pos:
             return []
         pos["highest"] = max(pos.get("highest", pos["avg_price"]), high)
-        if pos["stop"] is not None and low <= pos["stop"]:
-            px = min(pos["stop"], close) if low < pos["stop"] else pos["stop"]  # gap-through fills worse
-            return [self._fill_exit(symbol, px, "stop")]
-        if pos["target"] is not None and high >= pos["target"]:
-            return [self._fill_exit(symbol, pos["target"], "target")]
-        return []
+        hit = bracket_exit(open_, high, low, pos["stop"], pos["target"], entered_this_bar)
+        return [self._fill_exit(symbol, hit[0], hit[1])] if hit else []
 
     # ---------- costs ----------
     def _commission(self, qty: int) -> float:
@@ -153,12 +163,7 @@ class SimBroker:
             self._persist_order(order)
             return order
         self.cash -= cost
-        order.status, order.filled_qty, order.filled_price, order.filled_at = "filled", req.qty, px, _now()
-        order.commission = self._commission(req.qty)
-        self.positions[req.symbol] = dict(qty=req.qty, avg_price=px, stop=req.stop_loss, target=req.take_profit,
-                                          strategy=req.strategy, highest=px)
-        self.repo.upsert_position(req.symbol, req.strategy, req.qty, px, req.stop_loss, req.take_profit,
-                                  meta=req.meta)
+        self._open_position(order, req, px)
         self._persist_order(order)
         self._persist_cash()
         return order
@@ -178,17 +183,21 @@ class SimBroker:
                     order.status, order.reason = "rejected", "insufficient cash or already in position"
                 else:
                     self.cash -= cost
-                    order.status, order.filled_qty, order.filled_price, order.filled_at = "filled", req.qty, px, _now()
-                    order.commission = self._commission(req.qty)
-                    self.positions[req.symbol] = dict(qty=req.qty, avg_price=px, stop=req.stop_loss,
-                                                      target=req.take_profit, strategy=req.strategy, highest=px)
-                    self.repo.upsert_position(req.symbol, req.strategy, req.qty, px, req.stop_loss, req.take_profit,
-                                              meta=req.meta)
+                    self._open_position(order, req, px)
                     fills.append(order)
                 self._persist_order(order)
         if fills:
             self._persist_cash()
         return fills
+
+    def _open_position(self, order: BrokerOrder, req: OrderRequest, px: float) -> None:
+        now = _now()
+        order.status, order.filled_qty, order.filled_price, order.filled_at = "filled", req.qty, px, now
+        order.commission = self._commission(req.qty)
+        self.positions[req.symbol] = dict(qty=req.qty, avg_price=px, stop=req.stop_loss, target=req.take_profit,
+                                          strategy=req.strategy, highest=px, opened=now)
+        self.repo.upsert_position(req.symbol, req.strategy, req.qty, px, req.stop_loss, req.take_profit, opened=now,
+                                  meta={**req.meta, "entry_commission": order.commission})
 
     def _fill_exit(self, symbol: str, ref_price: float, reason: str, qty: int | None = None) -> BrokerOrder:
         pos = self.positions[symbol]
@@ -202,10 +211,10 @@ class SimBroker:
         self.orders[order.id] = order
         if qty >= pos["qty"]:
             self.positions.pop(symbol)
-            self.repo.close_position(symbol, pos["strategy"], px, reason)
+            self.repo.close_position(symbol, pos["strategy"], px, reason, commission=comm)
         else:
             pos["qty"] -= qty
-            self.repo.reduce_position(symbol, pos["strategy"], qty, px, reason)
+            self.repo.reduce_position(symbol, pos["strategy"], qty, px, reason, commission=comm)
         self._persist_order(order)
         self._persist_cash()
         return order

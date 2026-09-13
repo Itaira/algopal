@@ -5,7 +5,7 @@ export const GLOSSARY: Record<string, string> = {
   dayPnl: "Change in equity since the first snapshot today, as a share of the starting equity.",
   drawdown: "How far equity is below its highest point so far. The risk manager halves sizes, halts, then switches everything off as this grows.",
   positions: "Open trades across all bots.",
-  regime: "Risk-on when SPY is above its 200-day average and up over 12 months. Long swing bots only open new trades in risk-on.",
+  regime: "Risk-on when SPY is above its 200-day average and its 12-month return beats T-bills (4.5%). Long swing bots only open new trades in risk-on; backtests use the same rule.",
   breaker: "The circuit breaker checks the account every minute. It can shrink position sizes or block new trades after losses.",
   mode: "SIM is paper money inside this app. IBKR PAPER is Interactive Brokers' paper account. IBKR LIVE is real money and needs two explicit settings.",
   killSwitch: "Stops every bot from opening trades. You choose whether to also sell everything now. It stays on after a restart until you press Resume.",

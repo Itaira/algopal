@@ -89,7 +89,7 @@ uv run ruff check .
 
 - **yfinance rate limits / empty bars**: the provider retries with backoff and serves cached bars;
   set `DATA_PROVIDER=fake` to work offline.
-- **Regime shows risk-off**: SPY is below its 200-day SMA or 12-month momentum is negative; long
+- **Regime shows risk-off**: SPY is below its 200-day SMA or its 12-month return is below the 4.5% T-bill hurdle; long
   strategies are gated by design. Check the regime badge tooltip.
 - **Agent in error state**: hover the card message; see `agent_logs` in the live log; the agent retries
   with backoff automatically.

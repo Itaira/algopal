@@ -147,6 +147,46 @@ Stops are evaluated on bar lows, so on 5-minute bars tight stops are hit more of
   give any intraday agent more capital until its live paper expectancy after costs is positive over ≥ 200
   trades.
 
+## Backtest vs live (parity)
+
+The backtester (`backtest/engine.py`) and the live `StrategyAgent` are separate code paths. `backtest/replay.py`
+replays the real live agent over historical daily bars, one session at a time with a frozen clock
+(`auto_invest/clock.py`), through a real SimBroker: at 09:31 queued exits and entries execute at the open, during the
+session buy-stops trigger and the SimBroker checks every stop and target on the day's bar, at 16:05 the agent manages
+positions on the completed bar and computes the next signals. `tests/test_parity.py` requires identical trades
+(symbol, entry and exit day, quantity, entry and exit price, P&L after costs, exit reason) and the same equity curve
+for rsi2_reversion, donchian_breakout, candle_confluence, ttm_squeeze, xs_momentum and regime_etf on synthetic data;
+`python -m auto_invest.backtest parity [--strategy k --symbols 20 --years 3]` does the same on real bars and writes
+`reports/parity.json`.
+
+Divergences the replay found (2026-09-13) and how they were resolved, the live agent being the reference unless a
+broker could not do what it did:
+
+| Divergence | Before | Now (both paths) |
+|---|---|---|
+| Regime gate | Backtests: SPY 12-month return > 0%. Live: > 4.5% T-bill hurdle | The live rule (`regime_etf.regime_series`) everywhere |
+| Exits decided after the close (signal exits, time stops) | Live SimBroker filled them at the close, after hours; the backtest used the next open for signal exits and the bar's close for time stops | Daily bots queue them and exit at the next open (a broker would not fill a market order after the close) |
+| Management on the entry bar | Backtest skipped `manage()`, trailing and the entry bar's high; live managed after the entry day's close | Managed on the entry bar in both |
+| Stop and target fills on a bar | Backtest: stop at the stop, but at the close on the entry bar; SimBroker: at the close whenever the low went through, target always at the level | One rule (`broker/fills.py`): the level, or the open on a gap; stop first when both are hit; only the stop on the entry bar |
+| Sizing equity at the open | Backtest marked open positions at that day's close (look-ahead) | Marked at the open, as the live agent sees it |
+| Size and R of a buy-stop gapping above its trigger | Backtest sized at the fill; live at the trigger | The trigger (the live agent's reference price) |
+| Highest high for trailing stops | Live used the stored high (only saved when the stop moved) and the last bar | Highest high since the entry bar, from the bars |
+| Signal window | Live 2 calendar years (~502 bars) vs backtest 504 bars: long EMAs differ | Live trims to the backtester's 504 completed bars |
+| Daily buy-stops | Live cancelled them at 15:30 like intraday orders | Day orders valid for the whole session, cancelled after the close |
+| Stop raised above the last price after the close | Live clamped it to 0.1% under the price | Clamped only during the session; after the close it is set as computed and fills at the next open, as in the backtester |
+| Realized P&L | Live excluded commissions (win rate, profit factor and half-Kelly counted small losers as winners) | After both commissions |
+| Costs | The SimBroker ignored `SLIPPAGE_PCT` / `COMMISSION_*` settings (same defaults) | Built from the same settings as the backtester |
+
+Before these fixes every one of the 382 trades in the synthetic replay differed (at least by the commissions); after
+them all match.
+
+Intended differences (live-only portfolio guards, neutral in the replay and absent from backtests): the circuit breaker
+(drawdown ladder, daily loss, losing streak), sector and correlation caps, the news veto and sentiment sizing tilt,
+half-Kelly sizing, the per-bot 10% drawdown pause and capital slices (a backtest gives one bot the whole account),
+earnings-date filters (no history of earnings dates), and fills from real quotes instead of daily bars. At the open
+the live agent exits before it enters, the backtester enters first; this only matters when cash runs out. Intraday
+bots are not covered by the replay: live they act on each completed 1-minute bar from the stream.
+
 ## Adding a strategy
 
 1. Subclass `Strategy` in a new module; set `key`, `name`, `timeframe`, `default_weight`, `evidence`,
