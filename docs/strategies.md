@@ -325,3 +325,151 @@ Reading it against the market:
 - Compared with the table this replaces (0% cash, a 0% regime hurdle and the pre-parity engine), trade counts moved by
   a few percent (the 4.5% T-bill regime gate, next-open time stops, entry-bar management) and Sharpe fell for most bots
   because it is now measured above the T-bill rate.
+- **Re-checked 2026-09-15 on the current engine** (optimizer re-run below): regime_etf, xs_momentum, donchian_breakout,
+  earnings_gap and ttm_squeeze reproduce this table exactly. rsi2_reversion is 0.20 / +27.7% (not 0.21 / +28.2%) and
+  candle_confluence 0.51 / +45.9% (not 0.48 / +44.5%); in the "2nd sample" column xs_momentum is **0.61** (not 0.80)
+  and candle_confluence 0.45 (not 0.33). Those rows were probably generated just before the last parity fix (queued
+  exits before entries, live `max_new`), which changes the bots that fill all 10 slots.
+- **The first year is warm-up.** Daily bots need ~260 bars before their first signal, so over this 5-year window they
+  sit in cash from 2021-09 to 2022-09, a year in which SPY lost money. Over the period in which they can trade
+  (2022-09-27 → 2026-09-11) SPY returned +120.4% with a Sharpe of 1.06 and 60/40 +71.4% / 0.95: **no daily bot beats
+  SPY or 60/40 on Sharpe there** (best: regime_etf 0.91, xs_momentum 0.83). The "beats SPY's 0.57" reading above is
+  mostly the warm-up year.
+
+## Optimizer re-run after Phase 0 (2026-09-15)
+
+Roadmap Phase 4 "thorough optimization" and "robustness maps" (next-steps item 6) for the 7 daily bots. The 6 intraday
+bots (no edge on 2 years) and the research-only anomaly scanner are excluded. Scripts: `research/optimizer_rerun.py`
+(runs), `research/optimizer_rerun_analyze.py` (verdicts), `research/allocation_study.py` (Phase 1 allocation); outputs
+in `reports/optimizer_rerun/` (git-ignored). Nothing was applied: these are recommendations for the user.
+
+**Method.**
+
+- Same engine, costs, cash interest, Sharpe above T-bills and 70 / 30 in-sample / out-of-sample split as the dashboard
+  optimizer, on the official table's window (bars read from the cache, so the defaults reproduce it).
+- Every combination of a grid of the optimizer's `opt` values plus neighbours: 430 settings on sample A (per bot in
+  the table), each also run on sample B and on an 8-year window, **1,290 backtests** in total. The dashboard's
+  thorough mode (80 stocks, 24 candidates including the baseline, seed 7) is a subset and was scored exactly as the
+  dashboard would, ranking by Sharpe and, separately, by Calmar.
+- **Robust pick** (sample A only): passes the dashboard's gate (20+ in-sample trades, positive Sharpe in-sample and out
+  of sample, out-of-sample objective at least the default's), has a positive Sharpe in both calendar halves of the
+  active period, and at least half of its grid neighbours (one step in one parameter) pass the same; ranked by the
+  in-sample objective averaged over itself and its neighbours, so a single sharp peak loses to a good plateau.
+- **Checks**, never used for selection: sample B (seed 29 on the remaining names), both halves (split 2024-09-18),
+  and an 8-year window on the sample-A stocks (2018-09 → 2026-09, trading from 2019-09, so it includes the 2020 crash
+  and the whole 2022 bear market; run on a separate database copy with 8 years of bars). regime_etf trades only SPY and
+  QQQ, so its "B" is the same rules on DIA and IWM.
+- **Adopt** a setting only if it beats the default on A, on B and on the 8-year window with a positive Sharpe in every
+  half. **Demote** when the default and every A-selected candidate lose to T-bills on A, B, the 8-year window or a half.
+
+Benchmarks on the same dates. Full window (2021-09-15 → 2026-09-11): SPY +82.6%, Sharpe 0.57; 60/40 +43.5%, 0.37.
+Active period (2022-09-27 → 2026-09-11, after the bots' warm-up): SPY +120.4%, Sharpe 1.06, max drawdown −18.8%;
+60/40 +71.4%, 0.95. Halves of the active period: SPY Sharpe 1.29 / 0.86, 60/40 1.19 / 0.70. 8-year window (active
+2019-09-30 → 2026-09-11): SPY Sharpe 0.72, 60/40 0.61. rsi2_reversion (warm-up 220 bars) and earnings_gap (60) start
+earlier, when SPY's Sharpe was lower (0.82 and 0.53 over their own active periods).
+
+Sharpe is above T-bills over the whole window, with the active-period value in brackets; IS / OOS is the 70 / 30
+split; halves are the calendar halves of the active period; "8 years" shows the whole window and its two halves.
+
+| Bot | Setting | Combos per sample | A Sharpe | A return | A IS / OOS | A halves | B Sharpe | B return | B halves | 8 years | Verdict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| regime_etf | default (stop 3× ATR) | 180 | 0.81 (0.91) | +27.5% | 0.87 / 0.66 | 1.08 / 0.76 | 0.48 (DIA/IWM) | +24.4% | 0.37 / 0.68 | 0.79 (0.73 / 0.97) | |
+| regime_etf | **stop_atr 2.0** (thorough-mode pick) | | 0.88 (0.99) | +28.0% | 0.93 / 0.78 | 1.14 / 0.86 | 0.35 (DIA/IWM) | +23.2% | −0.21 / 0.82 | 0.88 (0.82 / 1.07) | **Adopt** (small) |
+| xs_momentum | default (lookback 252, stop 3, top 20) | 48 | 0.74 (0.83) | +52.3% | 0.52 / 1.37 | 0.78 / 0.89 | 0.61 | +46.3% | 1.00 / 0.33 | 0.55 (0.12 / 0.97) | **Keep** |
+| xs_momentum | stop_atr 2.0 (thorough-mode pick) | | 0.81 (0.91) | +62.5% | 0.56 / 1.41 | 0.78 / 1.04 | 0.59 | +46.9% | 0.84 / 0.47 | 0.64 (0.21 / 1.07) | not adopted: no gain on B |
+| xs_momentum | **live saved: lookback 126, stop 2** | | 0.27 (0.31) | +31.0% | 0.09 / 0.69 | 0.03 / 0.58 | 0.04 | +20.6% | 0.17 / −0.10 | 0.34 (0.29 / 0.43) | **revert to default** |
+| rsi2_reversion | default | 36 | 0.20 (0.22) | +27.7% | −0.01 / 0.72 | 0.05 / 0.36 | 0.37 | +35.5% | 0.71 / 0.14 | 0.21 (0.23 / 0.22) | **Keep**, weak |
+| rsi2_reversion | disaster 4, exit 60 (thorough and robust pick) | | 0.40 (0.44) | +36.1% | 0.25 / 0.77 | 0.22 / 0.61 | 0.39 | +35.6% | 0.74 / 0.15 | 0.27 (0.18 / 0.38) | not adopted: peak on A |
+| donchian_breakout | default | 48 | 0.20 (0.23) | +29.2% | 0.16 / 0.31 | 0.26 / 0.20 | 0.68 | +61.2% | 0.81 / 0.73 | 0.47 (0.61 / 0.39) | **Keep** |
+| donchian_breakout | entry 40, exit 20, stop 1.5 (thorough pick) | | 0.63 (0.71) | +55.2% | 0.78 / 0.34 | 0.75 / 0.68 | 0.56 | +51.1% | 0.77 / 0.51 | 0.54 (0.30 / 0.87) | not adopted: worse on B |
+| earnings_gap | default | 27 | −0.56 (−0.58) | +15.0% | −0.24 / −1.40 | 0.18 / −1.41 | −0.01 | +20.3% | 0.51 / −0.50 | −0.11 (0.20 / −0.51) | **Demote (0%)** |
+| ttm_squeeze | default | 64 | 0.61 (0.69) | +40.3% | 0.72 / 0.47 | 0.76 / 0.65 | 0.07 | +21.5% | 0.30 / −0.14 | 0.31 (−0.21 / 0.81) | **Demote (0%)** |
+| ttm_squeeze | min squeeze 8 (full-grid and robust Sharpe pick) | | 0.89 (1.00) | +47.5% | 1.05 / 0.70 | 1.14 / 0.93 | −0.08 | +18.4% | −0.22 / 0.03 | 0.50 (−0.16 / 1.11) | fails B and the 2019–23 half |
+| candle_confluence | default | 27 | 0.51 (0.57) | +45.9% | 0.56 / 0.36 | 0.39 / 0.73 | 0.45 | +42.7% | 1.05 / 0.04 | 0.48 (0.37 / 0.66) | **Keep**, weak |
+| candle_confluence | target 3R (thorough pick) | | 0.51 (0.58) | +46.4% | 0.57 / 0.37 | 0.40 / 0.74 | 0.44 | +42.2% | 1.06 / 0.01 | 0.44 (0.30 / 0.67) | no gain anywhere |
+
+The dashboard's thorough mode recommended a change for 6 of the 7 bots under at least one ranking (Sharpe: the picks in
+the table for regime_etf, xs_momentum, rsi2, donchian and candle; Calmar: the same for rsi2, donchian and candle, sma
+150 with the 2× stop for regime_etf, min squeeze 10 for ttm_squeeze, and keep for xs_momentum; nothing passes for
+earnings_gap). Only regime_etf's survives the checks: for
+the stock bots, none of the picks improved sample B (xs_momentum 0.61 → 0.59, donchian 0.68 → 0.56, rsi2 0.37 → 0.39,
+candle 0.45 → 0.44, ttm Calmar pick 0.07 → 0.02).
+
+**regime_etf: 2× ATR stop confirmed, but it is a small tune, not an edge.** On SPY/QQQ it is better than 3× in
+every cut: in-sample 0.93 vs 0.87, out of sample 0.78 vs 0.66, both halves, and over 8 years 0.88 vs 0.79 (both halves,
+max drawdown −2.3% vs −2.7%). The stop surface is smooth (Sharpe on A for 1.5 / 2 / 2.5 / 3 / 4× ATR: 0.87 / 0.80 /
+0.74 / 0.72 / 0.74 median across the other parameters; 8 years 0.80 / 0.79 / 0.74 / 0.67 / 0.67), so 2× sits on a
+plateau with good neighbours on both sides; 1.5× scores higher on A but is the grid edge. The gain is +0.07 to +0.09
+Sharpe and +0.5 to +1.6 points of return over 5 to 8 years, and it does not carry over to DIA/IWM (0.48 → 0.35, first
+half negative), so treat it as a SPY/QQQ setting. Other parameters: a 126-day momentum lookback is clearly worse
+everywhere (A 0.57, DIA/IWM −0.16, 8 years 0.63 vs ~0.8); SMA length does not matter; keep the defaults.
+Exact change: `stop_atr=2.0` (sma_len 200, mom_lookback 252, trail_atr 4.0 unchanged).
+
+**Other findings.**
+
+- **The saved live xs_momentum settings are the worst tested region.** `strategy_params` in the database holds
+  `lookback=126, stop_atr=2.0` for xs_momentum (not the defaults the backtest table uses): Sharpe 0.27 on A, 0.04 on B
+  (second half negative), 0.34 over 8 years, against 0.74 / 0.61 / 0.55 for the defaults. Lookback is the one
+  parameter with a large, consistent effect in the whole study (median Sharpe for 126 / 189 / 252 days: A 0.28 / 0.36 /
+  0.71, B 0.13 / 0.39 / 0.60, 8 years 0.33 / 0.36 / 0.55). Recommendation: reset xs_momentum to its defaults.
+- **xs_momentum's `top_n` has no effect.** The moderate profile allows 10 positions and 5 new entries per signal run,
+  so the bot holds at most 10 names and adds at most 5 a month; top 10, 15, 20 and 30 give identical results. The
+  "top 20" in its rules only happens with a 20-position profile.
+- **Grid rankings on A barely predict B** for the stock bots except xs_momentum: rank correlation of full-period
+  Sharpe between A and B over the grid is 0.76 for xs_momentum, 0.46 rsi2, 0.25 candle, 0.21 donchian, −0.02 ttm and
+  −0.58 earnings_gap; in-sample vs out-of-sample on A is 0.03 to 0.38 (−0.21 donchian). Parameter differences inside
+  these grids are mostly noise, which is why the defaults stand.
+- **ttm_squeeze sits on a knife edge.** On A its Sharpe is 0.48 at a Keltner width of 1.5 and 0.12 / 0.17 at 1.25 /
+  1.75; on B it is 0.07 with a losing second half, and over 8 years it lost to T-bills in 2019–2023 for every setting
+  picked on A. Only 4 of 64 settings are positive on A and B in every half, scattered across the grid (chance).
+- **earnings_gap's trades lose money in every setting on A** (0 of 27 positive; median −0.67), and over 8 years;
+  its positive total return is T-bill interest.
+- **candle_confluence and donchian are sensitive to data noise.** Re-downloading the same 5 years of bars from Yahoo
+  (prices and volumes differing in the 5th decimal) moved candle_confluence's Sharpe on A from 0.51 to 0.43 and
+  donchian's from 0.20 to 0.19; xs_momentum, rsi2 and regime_etf did not move. Their results depend on exact threshold
+  crossings, one more reason not to tune them. The 8-year runs use such a re-downloaded copy, so their 2021–2026 part
+  is not bar-for-bar the same as the 5-year runs.
+- **A lead, not a change: rsi2_reversion with a looser entry.** RSI(2) < 20 has the best median Sharpe of the four
+  entry levels on A, B and 8 years (0.35 / 0.44 / 0.30 vs 0.20 / 0.43 / 0.21 at 10), but it is the edge of the grid
+  and did not pass the robust rule on A; test 20–30 with a walk-forward before using it.
+
+### Phase 1 capital allocation (recommendation for the user to decide)
+
+Live, a bot sizes trades on total equity (1% risk per trade, 7.5% max per name) and its allocation only caps its open
+notional, so a slice at least as large as the bot's peak exposure lets it trade exactly as in its backtest. Measured
+exposure of the kept bots (open notional / equity, active period, sample A): regime_etf mean 9%, 95th percentile 16%
+(two ETFs at 7.5% each, so more than ~16% is never used); xs_momentum 32% / 60%; rsi2_reversion 32% / 71%; donchian
+62% / 78%; candle 55% / 76%. Together they would need ~300% of the account, so every slice below that clips trades.
+Correlations of daily returns above T-bills: 0.28 to 0.64 between bots (donchian–candle highest at 0.64,
+rsi2_reversion lowest against everything at 0.25–0.35), about 0.5 with SPY.
+
+Portfolio model (`research/allocation_study.py`): the account earns T-bills plus each bot's trading return above
+T-bills, scaled by min(1, slice / 95th-percentile exposure). Not modelled: the moderate profile's 10-position limit is
+**global** live (all bots share 10 slots), the sector and correlation caps and the circuit breaker.
+
+Portfolios of the 5 kept bots (regime_etf with the 2× stop, the others at defaults), slices summing to 90% except the
+suggestion; A and B are the stock samples (regime_etf is SPY/QQQ in both). Active period 2022-09-27 → 2026-09-11,
+where SPY returned +121.0% with a Sharpe of 1.07, max drawdown −18.8% and return/drawdown 1.19, and 60/40 +71.9%,
+0.96, 1.31.
+
+| Weighting | Slices (regime / xs / rsi2 / donchian / candle) | Active return A / B | Active Sharpe A / B | Max DD A / B | Return/DD A / B |
+|---|---|---|---|---|---|
+| Each bot's need, scaled to 90% | 5 / 18 / 21 / 23 / 23% | +45.4% / +54.8% | 0.65 / 0.84 | −7.8% / −8.4% | 1.28 / 1.40 |
+| Inverse volatility (per unit of exposure) | 20 / 14 / 14 / 21 / 20% | +47.0% / +55.4% | 0.73 / 0.91 | −6.8% / −7.4% | 1.50 / 1.60 |
+| Out-of-sample Sharpe on A | 20 / 35 / 18 / 8 / 9% | +53.7% / +54.4% | 0.87 / 0.90 | −7.5% / −7.8% | 1.53 / 1.49 |
+| **Suggested** (75%, 25% reserve) | **15 / 25 / 12 / 15 / 8%** | +46.9% / +51.0% | 0.82 / 0.94 | −6.4% / −6.3% | 1.61 / 1.74 |
+| Concentrated (90%) | 16 / 40 / 14 / 20 / 0% | +54.0% / +59.1% | 0.81 / 0.93 | −8.6% / −7.9% | 1.35 / 1.58 |
+
+The weighting schemes land within noise of each other (Sharpe 0.65–0.94); what matters more is leaving out the
+losers and not over-allocating.
+
+Suggested Phase 1 allocation: **regime_etf 15%, xs_momentum 25%, donchian_breakout 15%, rsi2_reversion 12%,
+candle_confluence 8% (75% in total, 25% cash reserve), and 0% for earnings_gap, ttm_squeeze, the 6 intraday bots and
+the anomaly scanner**. It is the inverse-volatility weighting tilted toward evidence: regime_etf capped at the ~15% it
+can use, xs_momentum largest (the only stock bot whose parameter effects agree across samples), candle smallest (weak
+second half on B, 0.64 correlated with donchian). Over the active period it has a Sharpe of 0.82 / 0.94 (just below
+60/40's 0.96), a third of SPY's drawdown and a better return per unit of drawdown than both benchmarks, but it does
+**not** beat SPY's Sharpe (1.07) or return (+47–51% vs +121%); the Phase 1 goal is to stop the
+known losses (123% allocated, intraday bots at 38%), not to claim an edge. Before relying on it: raise the global
+position limit or accept that bots compete for 10 slots, and check it with a combined multi-bot backtest (Phase 1
+"correlation-aware allocation").
