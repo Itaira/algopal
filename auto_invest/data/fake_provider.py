@@ -2,6 +2,7 @@
 Geometric random walk with slow regime drift; SPY/QQQ always present."""
 from __future__ import annotations
 
+import zlib
 from datetime import date, timedelta
 
 import numpy as np
@@ -21,7 +22,8 @@ class FakeProvider(DataProvider):
         self._cache: dict[tuple[str, str], pd.DataFrame] = {}
 
     def _rng(self, symbol: str, interval: str):
-        return np.random.default_rng(abs(hash((self.seed, symbol, interval))) % (2**32))
+        # crc32, not hash(): str hashes change per process (PYTHONHASHSEED), which made the "seed" meaningless
+        return np.random.default_rng([self.seed, zlib.crc32(f"{symbol}|{interval}".encode())])
 
     def _walk(self, symbol: str, interval: str, n: int, dt_years: float) -> pd.DataFrame:
         key = (symbol, interval)

@@ -21,6 +21,20 @@ def test_fake_provider_shapes_and_determinism():
     assert p1.get_news("SPY")[0]["symbol"] == "SPY"
 
 
+def test_fake_provider_is_deterministic_across_processes():
+    """The seed must fix the walk in every process: Python randomizes str hashes per process (PYTHONHASHSEED),
+    which once made tests pass or fail depending on the run."""
+    import os
+    import subprocess
+    import sys
+
+    code = ("from auto_invest.data.fake_provider import FakeProvider; "
+            "print(FakeProvider(seed=3).get_daily(['AAPL'], years=1)['AAPL']['close'].round(6).tolist()[-5:])")
+    outs = {subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                           env={**os.environ, "PYTHONHASHSEED": h}).stdout for h in ("1", "2")}
+    assert len(outs) == 1
+
+
 def test_normalize_bars_handles_yahoo_style():
     idx = pd.date_range("2024-01-01", periods=3, freq="D")  # naive
     df = pd.DataFrame({"Open": [1, 2, 3], "High": [2, 3, 4], "Low": [0, 1, 2], "Close": [1.5, 2.5, 3.5],
