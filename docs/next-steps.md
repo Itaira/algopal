@@ -9,15 +9,18 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 - **Engine**: running locally (`nohup uv run python run.py >> data/bot.log 2>&1 &`, ready after ~60 s on
   http://localhost:8000). Paper money only (SimBroker, $100,000, flat). **Kill switch engaged since 13:41 by the
   user** and persists across restarts; do not resume it unless the user asks. Since 2026-09-13 the top bar also has
-  **Pause bots** (standby: all agents held, no Claude tokens, persisted); it was left awake, the user decides.
-- **Git**: `main` is 24 commits ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
+  **Pause bots** (standby: all agents held, no Claude tokens, persisted); it is on (standby) as of the evening.
+  **The engine process still runs pre-Phase-0 code**: restart it (the user's call; an automated restart was
+  blocked) so the backend matches the rebuilt dashboard. Kill switch and standby persist across the restart.
+- **Git**: `main` is well ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
   only when the user asks. The push will include `auto_invest/data/`, which was never on GitHub before (a
   `.gitignore` rule hid it; fixed).
 - **Bots**: 15 strategies (8 daily, 6 intraday, plus the research-only anomaly scanner at 0%) and the behavior
   watchdog. Allocations still sum to 123% (roadmap Phase 1, not changed).
 - **Keys** in `.env` (git-ignored, never print or commit): `ANTHROPIC_API_KEY`, `MASSIVE_API_KEY` (free plan).
-- **Official backtests** re-run on 2026-09-13 with the fixed sample, full history and the live 504-bar window:
-  table in [strategies.md](strategies.md#backtest-results-real-data-yfinance). Intraday bots were not re-run.
+- **Official backtests** re-run on 2026-09-13 after Phase 0 (cash interest, SPY and 60/40 on the same dates,
+  parity fixes): table in [strategies.md](strategies.md). No daily bot beats SPY's return (+82.6% over 5 years);
+  xs_momentum (Sharpe above T-bills 0.74 / 0.80 on samples A / B) is the only one ahead of SPY's 0.57 on both.
 
 ## Done on 2026-09-13 (what not to redo)
 
@@ -32,15 +35,14 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 | Data fixes | Representative sample, history backfill, data package committed | roadmap Phase 0 |
 | Insider cluster buying (SEC Form 4, 2006–2026) | No reliable edge: 60-day drift fades after 2016, negative since 2021. Not built | [insider-buying.md](insider-buying.md) |
 | Analyst rating changes (Yahoo, 166,770 ratings, 2012–2026) | No edge: priced on the rating day; "star" firms don't persist. Not built | [analyst-ratings.md](analyst-ratings.md) |
+| Massive 2-year 5-minute backfill, 6 intraday bots re-tested on ~500 sessions | No edge: all six lose after costs in both halves | [strategies.md](strategies.md) |
+| Phase 0 finished: NYSE calendar, cash interest, SPY / 60-40 benchmarks, backtest ↔ live parity, faster engine | 14 parity divergences fixed; 0 trade differences on 823 real trades; 920 s → 37 s | [strategies.md](strategies.md), [architecture.md](architecture.md) |
 
 ## In flight (started 2026-09-13, parallel agents in `.claude/worktrees/`)
 
 Each agent works on its own branch and a private DB copy; merge each branch into `main` after review.
 
-- Massive intraday backfill and re-test of the 6 intraday bots (item 3), Sonnet 5. Provider committed; the 2-year
-  download runs in its worktree. Its bars must be copied into the main DB with the ATTACH command in its report.
-- Phase 0 leftovers (item 5), Opus 5: holidays, cash interest, benchmarks, parity test, faster engine.
-- Item 6 (optimizer re-run) waits for items 3 and 5 to merge.
+- Item 6 (optimizer re-run, daily bots only) is unblocked now that items 3 and 5 are merged.
 - SEC downloads need `SEC_USER_AGENT` (the user's email, approved for sec.gov only) in `.env`.
 
 ## Next steps, in priority order
@@ -49,14 +51,16 @@ Each agent works on its own branch and a private DB copy; merge each branch into
    Priced on the rating day; star firms don't persist. Weak lead: small target raises (< 10%) as an entry veto.
 2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).
    Neither signal holds on its own, so the "smart score" combination is off.
-3. **Two years of intraday history from Massive**: backfill 5-minute bars for the intraday universe (free plan:
-   5 requests/min, ~2 requests per symbol, ~35 min for 80 symbols; cache in SQLite), then re-run the 6 intraday bots
-   on ~500 sessions instead of 7–26. Needs a small `MassiveProvider` (`GET /v2/aggs/ticker/{sym}/range/5/minute/
-   {from}/{to}`, bearer auth, `adjusted=true`, `limit=50000`, regular hours only).
-4. **Roadmap Phase 1 decisions for the user**: normalize allocations (123% → ≤100%), put the intraday bots on
-   probation, demote weak swing bots, apply the regime ETF 2× ATR stop. Earnings gap is negative on the new sample.
-5. **Phase 0 leftovers**: cash interest in SimBroker/backtests, SPY benchmark next to every backtest, backtest ↔
-   live replay test, holidays/half days, faster engine.
+3. ~~Two years of intraday history from Massive~~: done 2026-09-15. All 6 intraday bots lose after costs in both
+   halves of ~500 sessions ([strategies.md](strategies.md)). **Pending:** copy the 3.1 M bars from the agent worktree
+   into the main DB while the engine is stopped (ATTACH command in [data-sources.md](data-sources.md)), then remove
+   `.claude/worktrees/agent-a761a97b34d1e6c05`. Note: `MassiveProvider.get_intraday()` also triggers a live yfinance
+   refresh that can hang; offline scripts should read `Repo.get_bars` directly.
+4. **Roadmap Phase 1 decisions for the user**: normalize allocations (123% → ≤100%), turn the intraday bots off
+   (the 2-year test found no edge), demote weak swing bots, apply the regime ETF 2× ATR stop. Earnings gap's trades
+   lose money; its whole backtest return is cash interest.
+5. ~~Phase 0 leftovers~~: done 2026-09-13. Remaining Phase 0 item: survivorship bias (point-in-time S&P 500
+   membership). Parity replay does not cover the intraday bots yet.
 6. **Re-run the optimizer** for every bot on the new sample (thorough mode), now with Sharpe or Calmar ranking.
 
 ## Open questions for the user

@@ -20,28 +20,33 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   still to re-run (Phase 4).
 - [x] **Full history in backtests.** The bar cache only extended forward, so stocks first cached with 1 year stayed at
   1 year inside 5-year backtests. The provider now backfills short histories (2026-09-13).
-- [ ] **Cash earns interest.** SimBroker and the backtester pay 0% on idle cash; the bots sit mostly in cash,
-  and T-bills pay ~4–5%. Add a cash yield (setting, default the T-bill rate) or park idle cash in a T-bill ETF.
-  This alone changes the comparison with SPY materially.
-- [ ] **Benchmark everywhere.** Show SPY buy-and-hold (and a 60/40 portfolio) next to every backtest, plus
-  excess return and return/drawdown, on the Performance and Research pages.
+- [x] **Cash earns interest.** Done 2026-09-13: backtests use the daily 13-week T-bill rate (^IRX); SimBroker pays
+  `CASH_YIELD` (default 4%) or the live T-bill rate; interest is shown separately. Sharpe, Sortino and the optimizer
+  now measure returns above T-bills (a plain Sharpe rewarded sitting in cash).
+- [x] **Benchmark everywhere.** Done 2026-09-13: SPY buy-and-hold and 60/40 SPY/AGG on the same dates in every
+  backtest, with excess return and return/drawdown, on the Performance and Research pages. Result: no daily bot
+  beats SPY's return over 2021-09 → 2026-09 (+82.6%); xs_momentum and candle confluence beat 60/40. See
+  [strategies.md](strategies.md).
 - [ ] **Survivorship bias.** The universe is today's index members. Use point-in-time membership (historical
   S&P 500 constituent changes) or at minimum report the bias size on a sample.
 - [x] **Look-ahead and warm-up bias check** (after freqtrade's analysis tools): `python -m auto_invest.backtest bias`.
   No indicator looks ahead; the one warm-up mismatch (candlestick bot's 200-day EMA on a 320-bar window) was fixed by
   giving daily backtests the live agent's 2 years of history. See [github-research.md](github-research.md).
-- [ ] **Backtest ↔ live parity test.** The backtester and the live StrategyAgent are separate code paths.
-  Replay the live agent over historical bars through SimBroker and require the same trades as the engine.
-- [ ] **Exchange holidays and half days.** Market hours ignore holidays and 13:00 early closes (the 15:55
-  intraday flatten is wrong on half days). Use an exchange calendar.
-- [ ] **Faster engine.** One daily backtest takes 60–75 s on 80 stocks. Precompute indicators per symbol
-  (vectorized) so full-universe tests, thorough optimization and rolling walk-forward become practical.
+- [x] **Backtest ↔ live parity test.** Done 2026-09-13 for the daily bots: the live agent replayed through SimBroker
+  matches the backtester trade for trade (0 differences on synthetic data and on 823 real-price trades); 14
+  divergences fixed on the way (regime gate, exit timing, stop fills, sizing look-ahead, trailing stops, costs…).
+  Intraday bots are not covered by the replay yet. See [architecture.md](architecture.md).
+- [x] **Exchange holidays and half days.** Done 2026-09-13: NYSE calendar (`exchange_calendars`) in the live clock,
+  agents and intraday backtests; on 13:00 early closes the flatten moves to 12:55.
+- [x] **Faster engine.** Done 2026-09-13: indicators computed once per stock; identical trades and equity; 8 daily
+  bots on 80 stocks 920 s → 37 s.
 
 ## Phase 1 — Stop the known losses
 
 - [ ] **Capital adds up to 123%.** Normalize allocations to ≤ 100% (with a cash reserve).
 - [ ] **Intraday bots hold 38% of capital with negative results after costs.** Put them on probation at
-  0–2% each until real intraday data (Phase 2) shows an edge after costs.
+  0–2% each until real intraday data (Phase 2) shows an edge after costs. Update 2026-09-15: the 2-year Massive test
+  shows none of the six has an edge in either half, so the case is now for 0% (off) rather than probation.
 - [ ] **Demote weak swing bots.** TTM squeeze and candlestick confluence are near zero in every variant:
   minimal capital until they pass Phase 4 checks. Earnings gap needs a fair test first (too few trades).
 - [ ] **Apply the one clean optimization.** Regime ETF trend: stop 2× ATR instead of 3× (better in both halves).
@@ -52,10 +57,12 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 
 ## Phase 2 — Data and execution realism
 
-- [ ] **Real intraday data.** yfinance polling is delayed and only 60 days of 5-minute history exist. The Massive
-  free plan (key in `.env`) has 2 years of minute bars: backfill them so intraday backtests cover ~500 sessions instead
-  of 7–26. Live real-time: IBKR paper account, Alpaca's free IEX feed, or Massive's $199 plan. See
-  [data-sources.md](data-sources.md).
+- [x] **Real intraday data.** Done 2026-09-15 for history: `MassiveProvider` backfilled 2 years of 5-minute bars
+  (82 symbols, 3.1 M bars, prices match yfinance) and the 6 intraday bots were re-run on ~500 sessions (`--provider
+  massive`). Result: **all six lose after costs, in both halves** (profit factor 0.14–0.84; orb_v2 −14.5%, gap_fill
+  −11.8%); the old "vwap_pullback is positive" read was small-sample noise. Live real-time data (IBKR paper, Alpaca
+  IEX or Massive's $199 plan) is still open but only matters if an intraday edge appears. See
+  [strategies.md](strategies.md) and [data-sources.md](data-sources.md).
 - [ ] **Slippage model.** Replace the flat 0.05% with spread × liquidity × volatility; measure real slippage on
   paper fills and calibrate.
 - [ ] **Better order types.** Market-on-open or limit orders for swing entries instead of plain market orders.

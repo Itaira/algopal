@@ -11,7 +11,9 @@ enforces daily-loss and drawdown limits, and a web dashboard shows state and con
 retouch (square edges, varied identity colours) with the KINETIC Bots brand, plain-English rulebooks, candle
 charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). anomaly detection runs as
 the bot behavior watchdog. Research on 2026-09-13 (anomaly scanner, freqtrade ideas, LightGBM, grid bot, SEC insider
-cluster buying, analyst rating changes) found no new edge; backtests now use a representative sample, full history and the live 2-year window. Runs locally on paper
+cluster buying, analyst rating changes) found no new edge; backtests now use a representative sample, full history and the live 2-year window, pay T-bill interest on cash,
+show SPY and 60/40 on the same dates, match the live agent trade for trade, and run ~25× faster. Two years of 5-minute bars from Massive showed none of the
+six intraday bots has an edge after costs. Runs locally on paper
 money (SimBroker), currently halted by the user's kill switch. Interactive Brokers stays gated behind two explicit
 flags. **Where to pick up: [next-steps.md](next-steps.md).**
 
