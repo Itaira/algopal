@@ -51,7 +51,8 @@ def parse_params(text: str | None) -> dict:
 
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
             out_dir: Path, walk: bool = True, interval: str | None = None, params: dict | None = None,
-            tag: str = "", anomaly_veto: float | None = None, protections: str | None = None) -> dict:
+            tag: str = "", anomaly_veto: float | None = None, protections: str | None = None,
+            intraday_days: int | None = None) -> dict:
     strat = get_strategy(key, **(params or {}))
     settings = get_settings()
     if symbols is None:
@@ -61,7 +62,9 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
         bars = provider.get_daily(sorted(set(symbols) | {"SPY"}), years=years)
     else:
         iv = interval or strat.timeframe
-        bars = provider.get_intraday(sorted(set(symbols) | {"SPY"}), interval=iv, days=7 if iv == "1m" else 59)
+        default_days = 7 if iv == "1m" else 59
+        bars = provider.get_intraday(sorted(set(symbols) | {"SPY"}), interval=iv,
+                                     days=intraday_days if intraday_days is not None else default_days)
     spy = bars.get("SPY")
     regime = regime_series(spy) if spy is not None and strat.timeframe == "daily" else None
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
@@ -183,11 +186,16 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--strategy", default="all")
     r.add_argument("--years", type=int, default=5)
-    r.add_argument("--provider", choices=["yf", "fake"], default=None)
+    r.add_argument("--provider", choices=["yf", "fake", "massive"], default=None,
+                   help="massive: 5-minute bars backed by the Massive backfill cache, falls back to yfinance "
+                        "for anything not cached (see auto_invest.data.massive_backfill)")
     r.add_argument("--symbols", default=None, help="comma list; default = strategy universe (first 80)")
     r.add_argument("--profile", default=None)
     r.add_argument("--out", default="reports/backtests")
     r.add_argument("--interval", default=None, help="intraday bar size for 1m/5m strategies (1m: 7 days, 5m: 59 days)")
+    r.add_argument("--days", type=int, default=None,
+                   help="intraday history window in days (default 7 for 1m, 59 for 5m; use a large value, "
+                        "e.g. 730, with --provider massive to use the full cached history)")
     r.add_argument("--params", default=None, help='strategy parameter overrides, e.g. "stop_mode=or_low,stop_atr_mult=1.0"')
     r.add_argument("--tag", default="", help="suffix for the report name when testing variants")
     r.add_argument("--protections", default=None,
@@ -209,6 +217,10 @@ def main(argv=None):
     prov_name = getattr(args, "provider", None) or settings.data_provider
     if prov_name == "fake":
         provider = FakeProvider()
+    elif prov_name == "massive":
+        from ..data.massive_provider import MassiveProvider
+
+        provider = MassiveProvider(repo, settings.massive_api_key, base_url=settings.massive_base_url)
     else:
         from ..data.yfinance_provider import YFinanceProvider
 
@@ -226,7 +238,7 @@ def main(argv=None):
         try:
             run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval,
                     params=parse_params(args.params), tag=args.tag, anomaly_veto=args.anomaly_veto,
-                    protections=args.protections)
+                    protections=args.protections, intraday_days=args.days)
         except Exception as e:
             log.exception("backtest %s failed", k)
 

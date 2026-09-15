@@ -147,6 +147,73 @@ Stops are evaluated on bar lows, so on 5-minute bars tight stops are hit more of
   give any intraday agent more capital until its live paper expectancy after costs is positive over ≥ 200
   trades.
 
+### Intraday backtest results (real data, 5-minute bars, ~500 sessions, Massive)
+
+Generated 2026-09-14 with `python -m auto_invest.backtest run --strategy <key> --provider massive --interval 5m
+--days 800 --tag massive_5m_2y` on the Massive-backed cache (2024-09-13 to 2026-09-11, see
+[data-sources.md](data-sources.md#backfill-done-2026-0913-14-2-years-of-5-minute-bars)), moderate profile, same
+costs as the 59-session run (0.05% slippage + $0.005/share). "Sessions" is trading days on which the strategy
+placed at least one trade, not the full 500-session calendar. Same caveat as before: stops resolve on bar lows,
+so 5-minute bars trigger tight stops more than a 1-minute stream would.
+
+| Strategy | Trades | Trades/day | Win % | Profit factor | Avg R | Sharpe | Max DD | Profitable days | Total return |
+|---|---|---|---|---|---|---|---|---|---|
+| orb_v2 (OR-low stop) | 1363 | 3.18 | 37% | 0.72 | −0.13 | −4.95 | −14.7% | 158/429 | −14.5% |
+| noise_band_momentum | 620 | 3.43 | 15% | 0.36 | −0.29 | −9.51 | −4.7% | 26/181 | −4.7% |
+| last30_momentum | 438 | 1.74 | 19% | 0.14 | −0.31 | −15.12 | −4.3% | 46/252 | −4.3% |
+| gap_fill | 1158 | 2.98 | 43% | 0.34 | −0.07 | −13.14 | −11.8% | 151/389 | −11.8% |
+| vwap_pullback | 557 | 2.02 | 45% | 0.84 | −0.06 | −2.26 | −3.3% | 115/276 | −2.3% |
+| intraday_reversal | 189 | 1.56 | 39% | 0.54 | −0.23 | −4.81 | −1.6% | 50/121 | −1.6% |
+
+First half (2024-09-13 to ~2025-09-15) vs second half (~2025-09-15 to 2026-09-11), full trade set (not the
+300-trade JSON truncation), same costs:
+
+| Strategy | Half | Trades | Win % | Profit factor | Avg R | Profitable days | Total return |
+|---|---|---|---|---|---|---|---|
+| orb_v2 | 1st | 651 | 39% | 0.74 | −0.11 | 80/206 | −6.2% |
+| orb_v2 | 2nd | 713 | 36% | 0.71 | −0.14 | 79/224 | −8.7% |
+| noise_band_momentum | 1st | 291 | 17% | 0.48 | −0.27 | 13/81 | −1.8% |
+| noise_band_momentum | 2nd | 329 | 14% | 0.26 | −0.31 | 13/100 | −3.0% |
+| last30_momentum | 1st | 208 | 22% | 0.19 | −0.30 | 25/118 | −2.0% |
+| last30_momentum | 2nd | 230 | 16% | 0.09 | −0.32 | 21/134 | −2.3% |
+| gap_fill | 1st | 528 | 43% | 0.32 | −0.07 | 68/182 | −5.9% |
+| gap_fill | 2nd | 632 | 43% | 0.37 | −0.07 | 84/208 | −6.2% |
+| vwap_pullback | 1st | 307 | 43% | 0.83 | −0.06 | 54/135 | −1.3% |
+| vwap_pullback | 2nd | 251 | 47% | 0.87 | −0.06 | 62/142 | −0.9% |
+| intraday_reversal | 1st | 121 | 40% | 0.56 | −0.22 | 30/67 | −0.9% |
+| intraday_reversal | 2nd | 68 | 37% | 0.51 | −0.25 | 20/54 | −0.7% |
+
+Full data behind both tables: `reports/massive_intraday_halves.json` (git-ignored; regenerate with the script referenced in
+data-sources.md if needed) and `reports/backtests/*__massive_5m_2y.json`.
+
+**Verdict, ~500 sessions vs the old 42-session (59-day) run:**
+
+- **All six lose money after costs at this sample size, and all six stay negative in both halves** — this is
+  not a regime-specific fluke or a small-sample illusion. Profit factor is below 1.0 for every strategy in
+  every half.
+- **The two that looked closest to working on 6 weeks of data now clearly do not.** `vwap_pullback` was
+  +0.2% (profit factor 1.43, 22 trades) and `intraday_reversal` was ~0.0% (profit factor 0.84, 10 trades) in
+  the old run; on 500+ trades both are firmly negative (profit factor 0.84 and 0.54). They are still the
+  *least bad* of the six and the only two with a win rate near or above 40%, but "least bad" is not an edge.
+- **orb_v2 got worse with more data**, not better: −0.6% on 70 trades became −14.5% on 1363 trades, with the
+  loss concentrated in more sessions (429 vs 25) rather than a few outliers (avg loss per trade is close to
+  the old run's; it is simply losing consistently at scale). Second half is worse than the first (−8.7% vs
+  −6.2%, profit factor 0.71 vs 0.74).
+- **noise_band_momentum and last30_momentum remain the weakest** (profit factor 0.36 and 0.14, win rate 15%
+  and 19%), consistent with the old run's read that these SPY/QQQ momentum edges need sub-minute fills that
+  5-minute bars and 0.05% slippage erase. Both deteriorate in the second half.
+- **gap_fill** is stable but negative across both halves (−5.9% then −6.2%): a real, consistent cost drag
+  rather than noise.
+- **Reading the go-live gate**: ≥ 500 trades is now met for every strategy except `intraday_reversal` (189).
+  The research gate (§ [research-intraday.md](research-intraday.md#recommended-fast-strategy-set-for-v2-ranked-by-evidence--implementability))
+  also wants ≥ 3 years of 1-minute data; this is 2 years of 5-minute bars, so it is a large step up from the
+  old evidence but still short of the full gate. It is enough evidence to act on now: **none of the six show
+  a costed edge, in either half of the sample.**
+- **Recommendation**: this supersedes the old "give paper trading a few months to build a sample" plan —
+  the sample now exists and the answer is no. Do not raise intraday allocations; the roadmap Phase 1
+  "intraday bots on probation" call was directionally right and should move to **demote further / cut**
+  rather than "wait and see," pending the user's roadmap decision (see next-steps.md item 4).
+
 ## Backtest vs live (parity)
 
 The backtester (`backtest/engine.py`) and the live `StrategyAgent` are separate code paths. `backtest/replay.py`

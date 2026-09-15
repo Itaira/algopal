@@ -28,6 +28,41 @@ requests (~35 minutes on the free plan), then cached. For live trading, Massive 
 plan; delayed data is no better than today's polling. Alpaca's free IEX feed and the IBKR paper account are the other
 real-time options already on the roadmap.
 
+### Backfill done, 2026-09-13/14: 2 years of 5-minute bars
+
+`MassiveProvider` (`auto_invest/data/massive_provider.py`) pulls `GET /v2/aggs/ticker/{sym}/range/5/minute/{from}/{to}`
+(bearer auth, `adjusted=true`, `limit=50000`, `next_url` pagination), keeps 09:30–16:00 America/New_York bars only,
+and caches them in the existing `bars` table at `interval="5m"` — the same key yfinance's 5-minute cache uses, so
+`Repo.get_bars` transparently serves the merged history and the live engine's own cache (which had already grown
+past 60 days for some symbols through incremental refresh) was reused rather than re-downloaded. `backfill()` is
+resumable: it only fetches the date range not already covered (± `coverage_days`) per symbol, so an interrupted run
+picks up where it left off. A single large upsert (30k+ rows for a 2-year range) hit SQLite's bound-parameter limit
+(`too many SQL variables`); fixed by chunking writes 500 rows at a time.
+
+Backfill run (`uv run python -m auto_invest.data.massive_backfill --years 2`), free plan (5 req/min):
+
+| | |
+|---|---|
+| Symbols | 82 (union of the 6 intraday bots' 80-symbol `representative_sample`, seed 13, plus SPY) |
+| Duration | 6157s (~103 min) — slower than the ~35 min estimate because most symbols needed 2 requests (pagination: a 2-year extended-hours range exceeds the 50,000-row page limit) |
+| Rows written | 3,075,025 |
+| Sessions per symbol | 500 for 80 of 82 symbols; 276 (PSKY) and 72 (FDXF) |
+| Gaps | None from the API — the two short histories are real new listings, not missing data: **PSKY** (Paramount Skydance) first bar 2025-08-07, **FDXF** (FedEx Freight Holding) first bar 2026-06-01, both matching yfinance's `firstTradeDate` for those tickers |
+
+**Sanity check vs yfinance** (SPY, QQQ, ABBV, PG, SCHW; last 55 days, the yfinance 5-minute window, 4,290
+overlapping bars per symbol): median close difference 0.0000% for all five, max difference 0.0000–0.0544% (PG,
+SCHW — likely dividend-adjustment rounding, consistent with the daily-bar check above). Massive and yfinance agree
+closely on the overlap, as expected.
+
+`auto_invest.backtest` now takes `--provider massive` (falls back to yfinance per-symbol when nothing is cached)
+and a `--days` override so intraday backtests can use the full cached history instead of the hardcoded 7/59-day
+window, e.g. `--provider massive --interval 5m --days 800`. Results: [strategies.md](strategies.md#intraday-backtest-results-real-data-5-minute-bars-500-sessions-massive).
+
+One operational note: `MassiveProvider.get_intraday()` always calls a live yfinance refresh for the requested
+symbols to keep the last few days current (Massive is end-of-day, not real-time). That refresh hung for hours in
+one throwaway analysis script after a day of heavy yfinance/Massive traffic; a script that only needs the already-
+cached history should read `Repo.get_bars` directly instead of going through the provider.
+
 ## Following insiders and big investors
 
 The two suggested sites (HedgeFollow's insider tracker, TIKR's billionaire tracker) repackage public SEC filings:

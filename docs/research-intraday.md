@@ -224,6 +224,17 @@ stock ORB, ATR trailing on 1-minute bars.
 **Go-live gates:** ≥ 500 paper or backtest trades over ≥ 3 years of 1-min data including 2020 and 2022,
 walk-forward with ≥ 30 OOS trades per slice, deflated Sharpe > 0 after 10-20 bps/side, sub-bar fill resolution.
 
+**Update, 2026-09-14.** Massive (ex-Polygon) backfilled 2 years of 5-minute bars for the intraday universe
+(see [data-sources.md](data-sources.md#backfill-done-2026-0913-14-2-years-of-5-minute-bars)), and all 6 v2
+strategies were re-run on ~500 sessions instead of the original 7-59: results and a first-half/second-half
+split are in [strategies.md](strategies.md#intraday-backtest-results-real-data-5-minute-bars-500-sessions-massive).
+This clears the ≥ 500-trade bar for 5 of the 6 strategies (not `intraday_reversal`, 189 trades) but is still
+2 years of 5-minute bars, not 3+ years of 1-minute bars. It is nonetheless a large step up from the original
+evidence, and the answer at this sample size is negative for all six, in both halves: no walk-forward or
+deflated-Sharpe analysis is likely to rescue a strategy whose profit factor is already below 1 on 500+ trades
+split two ways. Treat the go-live gates above as not met, and unlikely to be met by these six rule sets without
+a redesign (tighter fills, a real edge source, or both) — not merely by collecting more paper data.
+
 ## Sources
 
 See the linked URLs above; primary papers: SSRN 4729284, 4416622, 4824172, 5095349, 2440866, 2125889;
