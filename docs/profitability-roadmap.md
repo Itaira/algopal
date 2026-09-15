@@ -43,13 +43,22 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 
 ## Phase 1 — Stop the known losses
 
-- [ ] **Capital adds up to 123%.** Normalize allocations to ≤ 100% (with a cash reserve).
+- [ ] **Capital adds up to 123%.** Normalize allocations to ≤ 100% (with a cash reserve). Proposal from the
+  2026-09-15 optimizer re-run, awaiting the user: regime_etf 15%, xs_momentum 25%, donchian_breakout 15%,
+  rsi2_reversion 12%, candle_confluence 8% (75%, 25% cash); everything else 0%. Modelled Sharpe 0.82 / 0.94 on
+  samples A / B, max drawdown −6.4%: lower risk, not an edge (SPY 1.07 over the same tradable period). The global
+  10-position limit is shared by all bots, so raise it or build a combined multi-bot backtest before relying on it.
 - [ ] **Intraday bots hold 38% of capital with negative results after costs.** Put them on probation at
   0–2% each until real intraday data (Phase 2) shows an edge after costs. Update 2026-09-15: the 2-year Massive test
   shows none of the six has an edge in either half, so the case is now for 0% (off) rather than probation.
 - [ ] **Demote weak swing bots.** TTM squeeze and candlestick confluence are near zero in every variant:
   minimal capital until they pass Phase 4 checks. Earnings gap needs a fair test first (too few trades).
+  Update 2026-09-15 (optimizer re-run): earnings_gap (0 of 27 settings positive) and ttm_squeeze (fails sample B and
+  the 8-year check) → 0%; candle_confluence and rsi2_reversion keep small slices. Also reset xs_momentum's saved live
+  settings (lookback 126, stop 2: the worst tested, Sharpe 0.27 vs 0.74) to the defaults. Awaiting the user.
 - [ ] **Apply the one clean optimization.** Regime ETF trend: stop 2× ATR instead of 3× (better in both halves).
+  Re-confirmed 2026-09-15 under the new engine (every cut on SPY/QQQ, 8 years 0.88 vs 0.79) but small (+0.07–0.09
+  Sharpe) and worse on DIA/IWM. Change: `stop_atr=2.0`. Awaiting the user.
 - [ ] **Correlation-aware allocation.** Most swing bots are long US large caps and move together. Weight bots by
   inverse volatility / risk parity using backtest return correlations instead of fixed percentages.
 - [ ] **Capital efficiency.** 1% risk per trade on 5–20% slices leaves most equity idle. Add portfolio-level

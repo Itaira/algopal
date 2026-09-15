@@ -1,4 +1,4 @@
-# Next steps (session handoff, updated 2026-09-13)
+# Next steps (session handoff, updated 2026-09-15)
 
 Read this first in a new session. It says where the work stopped, what is decided, and what to do next.
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
@@ -42,7 +42,8 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 Each agent works on its own branch and a private DB copy; merge each branch into `main` after review.
 
-- Item 6 (optimizer re-run, daily bots only) is unblocked now that items 3 and 5 are merged.
+- None. Every agent branch is merged. Leftover worktrees in `.claude/worktrees/` can be removed after the intraday
+  bars are copied into the main DB (item 3).
 - SEC downloads need `SEC_USER_AGENT` (the user's email, approved for sec.gov only) in `.env`.
 
 ## Next steps, in priority order
@@ -61,12 +62,18 @@ Each agent works on its own branch and a private DB copy; merge each branch into
    lose money; its whole backtest return is cash interest.
 5. ~~Phase 0 leftovers~~: done 2026-09-13. Remaining Phase 0 item: survivorship bias (point-in-time S&P 500
    membership). Parity replay does not cover the intraday bots yet.
-6. **Re-run the optimizer** for every bot on the new sample (thorough mode), now with Sharpe or Calmar ranking.
+6. ~~Re-run the optimizer~~: done 2026-09-15 for the 7 daily bots (1,290 backtests; [strategies.md](strategies.md#optimizer-re-run-after-phase-0-2026-09-15)).
+   Only regime_etf 2× ATR survives (small gain); thorough mode's other picks don't hold on sample B. Demote
+   earnings_gap and ttm_squeeze; reset xs_momentum's saved settings. Over the tradable period (after the warm-up year)
+   no daily bot beats SPY or 60/40. Follow-ups: measure vs SPY from the end of warm-up (or load a year of extra history),
+   refresh the stale rows of the official table, combined multi-bot backtest, walk-forward test of rsi2 entry 20–30.
 
 ## Open questions for the user
 
 - Push the local commits to GitHub?
-- Resume trading after the kill switch (paper), and with which allocations?
+- Phase 1: adopt the proposed allocations (item 4 / roadmap), intraday bots, earnings_gap and ttm_squeeze to 0%,
+  regime_etf `stop_atr=2.0`, reset xs_momentum's saved settings?
+- Resume trading after the kill switch (paper) once the allocations are decided?
 
 ## Working notes (gotchas)
 
