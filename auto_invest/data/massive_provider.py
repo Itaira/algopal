@@ -138,6 +138,14 @@ class MassiveProvider(DataProvider):
         df = normalize_bars(df)
         return restrict_to_regular_hours(df)
 
+    def _write_bars(self, df: pd.DataFrame, symbol: str, interval: str, chunk_size: int = 500) -> int:
+        """Upsert in chunks: a full 2-year 5-minute range can be 30-90k rows, which blows past SQLite's
+        default bound on bound parameters (SQLITE_MAX_VARIABLE_NUMBER) in a single multi-row statement."""
+        written = 0
+        for i in range(0, len(df), chunk_size):
+            written += self.repo.upsert_bars(df.iloc[i:i + chunk_size], symbol, interval)
+        return written
+
     # -------- backfill (resumable) --------
     def backfill(self, symbols: list[str], years: float = 2.0, coverage_days: int = 30,
                  multiplier: int = 5, timespan: str = "minute") -> dict[str, dict]:
@@ -164,7 +172,7 @@ class MassiveProvider(DataProvider):
             rows_written = 0
             for c_start, c_end in chunks:
                 df = self.fetch_range(sym, c_start, c_end, multiplier=multiplier, timespan=timespan)
-                rows_written += self.repo.upsert_bars(df, sym, interval)
+                rows_written += self._write_bars(df, sym, interval)
             cached = self.repo.get_bars(sym, interval, start=datetime.combine(start_floor, datetime.min.time(), UTC))
             sessions = int(pd.Series(cached.index.tz_convert(NY).date).nunique()) if not cached.empty else 0
             stats[sym] = dict(rows_written=rows_written, skipped=(not chunks), sessions=sessions,

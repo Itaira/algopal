@@ -166,6 +166,27 @@ def test_backfill_writes_to_shared_bar_cache_and_is_resumable(monkeypatch):
     assert session2.calls == []
 
 
+def test_write_bars_chunks_large_frames(monkeypatch):
+    """A single multi-thousand-row upsert would exceed SQLite's default bound parameter limit; _write_bars
+    must split it into several upsert_bars calls."""
+    repo = _repo()
+    provider = MassiveProvider(repo, api_key="test-key", session=FakeSession([]))
+    idx = pd.date_range("2026-06-01", periods=1200, freq="5min", tz="UTC")
+    df = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}, index=idx)
+    calls = []
+    real_upsert = repo.upsert_bars
+
+    def counting_upsert(chunk, symbol, interval):
+        calls.append(len(chunk))
+        return real_upsert(chunk, symbol, interval)
+
+    monkeypatch.setattr(repo, "upsert_bars", counting_upsert)
+    written = provider._write_bars(df, "AAPL", "5m", chunk_size=500)
+    assert written == 1200
+    assert calls == [500, 500, 200]
+    assert len(repo.get_bars("AAPL", "5m")) == 1200
+
+
 def test_get_intraday_falls_back_to_yfinance_when_not_5m(monkeypatch):
     repo = _repo()
     provider = MassiveProvider(repo, api_key="test-key", session=FakeSession([]))
