@@ -4,7 +4,7 @@ Read this first in a new session. It says where the work stopped, what is decide
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
 
-## State at the end of 2026-09-13
+## State on 2026-09-15
 
 - **Engine**: running locally (`nohup uv run python run.py >> data/bot.log 2>&1 &`, ready after ~60 s on
   http://localhost:8000). Paper money only (SimBroker, $100,000, flat). **Kill switch engaged since 13:41 by the
@@ -19,8 +19,9 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
   watchdog. Allocations still sum to 123% (roadmap Phase 1, not changed).
 - **Keys** in `.env` (git-ignored, never print or commit): `ANTHROPIC_API_KEY`, `MASSIVE_API_KEY` (free plan).
 - **Official backtests** re-run on 2026-09-13 after Phase 0 (cash interest, SPY and 60/40 on the same dates,
-  parity fixes): table in [strategies.md](strategies.md). No daily bot beats SPY's return (+82.6% over 5 years);
-  xs_momentum (Sharpe above T-bills 0.74 / 0.80 on samples A / B) is the only one ahead of SPY's 0.57 on both.
+  parity fixes): table in [strategies.md](strategies.md). No daily bot beats SPY's return (+82.6% over 5 years).
+  The 2026-09-15 optimizer re-run found some rows stale (xs_momentum sample B is 0.61, not 0.80) and that the bots'
+  first year is warm-up in cash; over the tradable period SPY's Sharpe is 1.06 and no bot beats SPY or 60/40.
 
 ## Done on 2026-09-13 (what not to redo)
 
