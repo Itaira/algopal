@@ -52,7 +52,7 @@ class TTMSqueeze(Strategy):
     key = "ttm_squeeze"
     name = "TTM Squeeze Volatility Breakout"
     timeframe = "daily"
-    default_weight = 0.05
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "weak"
     doc_ref = "docs/research.md#6-volatility-breakout-ttm-squeeze-atr-channels"
     warmup_bars = 260

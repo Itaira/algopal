@@ -41,7 +41,7 @@ class CandleConfluence(Strategy):
     key = "candle_confluence"
     name = "Candlestick Confluence"
     timeframe = "daily"
-    default_weight = 0.05
+    default_weight = 0.08
     evidence = "weak"
     doc_ref = "docs/research.md#4-candlestick-patterns"
     warmup_bars = 260

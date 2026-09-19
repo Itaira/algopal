@@ -35,6 +35,18 @@ STRATEGIES: dict[str, dict] = {
         edge="Momentum is one of the most replicated effects in finance: winners tend to keep winning for months.",
         fails_when="Sharp market reversals, when last year's losers rebound hardest (momentum crashes).",
         holding="About a month per rebalance"),
+    "core_holding": dict(
+        summary="Buys {symbols} with its slice of the account and holds. It is the plain market return that sits "
+                "under the trading bots, so capital they leave idle is invested instead of waiting in cash.",
+        buys_when=["Once, as soon as it has capital: the first ETF gets {first_weight} of the slice, the rest is split "
+                   "between the others"],
+        sells_when=["Never by itself", "only the collapse stop ({stop_pct} below the purchase price) or the kill switch"],
+        risk="Full market risk on its slice: when the index falls 30%, the slice falls 30%. Its size decides how much "
+             "of the account behaves like the index. Exempt from the risk-off block because it does not time the market.",
+        edge="The equity risk premium: the most reliable return source there is, and the benchmark every bot is "
+             "measured against.",
+        fails_when="Bear markets. It has no defence; pair it with the account-level drawdown limits in mind.",
+        holding="Indefinitely"),
     "dual_momentum": dict(
         summary="Once a month, holds whichever of US and international shares rose the most over the past year, "
                 "moves to bonds when neither beats cash, and to cash when bonds do not either.",

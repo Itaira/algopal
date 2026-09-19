@@ -1,10 +1,31 @@
-# Next steps (session handoff, updated 2026-09-19, evening)
+# Next steps (session handoff, updated 2026-09-19, night)
 
 Read this first in a new session. It says where the work stopped, what is decided, and what to do next.
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
 
-## State on 2026-09-19 (latest)
+## State on 2026-09-19 (night): paper trading resumed, combined book tested
+
+- **Paper trading is running again** (user approved): engine restarted on current code, kill switch released,
+  standby off, SimBroker $100,000 flat. It was a Saturday; first orders possible Monday 2026-09-21. The news agent
+  uses Claude tokens again. Let it run 60–90 days and compare with the backtest.
+- **Phase 1 is applied** (user approved): regime 15 / xs 25 / donchian 15 / rsi2 12 / candle 8 = 75%; everything else
+  0%; regime_etf `stop_atr=2.0`; xs_momentum overrides reset. Live (persisted) and code defaults.
+- **Combined multi-bot backtest built** (`backtest/portfolio.py` `Book`), the **risk-off entry block is now modelled**
+  in the backtester and the replay (the gap found earlier is closed; parity 0 differences), new `core_holding` bot
+  (0%), `regime_etf.position_weight`. Full write-up: [portfolio-book.md](portfolio-book.md).
+- **Result:** the stock-bot book is not a stable edge (Sharpe 0.43–1.11 depending only on 10/20/30 position slots,
+  ordering flips between samples). A buy-and-hold SPY core never beats SPY and breaks the live drawdown limits. A
+  **regime-timed core** (`regime_etf` by weight, SPY only) gives **+118%, Sharpe 0.90, drawdown −10.6%** over 8 years
+  vs SPY +185%, 0.72, −33.7%; adding the stock bots on top changes nothing on average. Nothing beats SPY's return
+  unlevered. Caveats: 7 years cannot separate Sharpe 0.90 from 0.72; the 2× stop was picked on the same data (3× gives
+  0.74); in the 5-year bull window the timed core only matches SPY's Sharpe.
+- **Branch `feat/portfolio-book`**: not merged, not pushed.
+- **Stale:** the official results table in strategies.md predates the risk-off block and the 2× stop. Re-run it
+  (`python -m auto_invest.backtest run --strategy all`) with the engine stopped or on a database copy.
+- The main database still lacks 8-year history, EFA / AGG / IEF and ^IRX (studies ran on a scratch copy).
+
+## State on 2026-09-19 (evening): dual momentum
 
 - **`dual_momentum` (Approach A) is built, tested, and fails its gate.** Full write-up: [dual-momentum.md](dual-momentum.md).
   8 years (trading 2019-09-30 → 2026-09-11): Sharpe **0.39 vs SPY 0.72**, return +60% vs +185%, drawdown −22% vs −34%.
@@ -18,14 +39,13 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
   per-name cap), `Context.history(symbol)`, `Strategy.respects_regime`; EFA / AGG / IEF in the ETF universe; parity
   replay for the rotator with **0 differences** over 8 years (it found and fixed a live "insufficient cash" rejection
   at 100% weight). Merged into `main` 2026-09-19; not pushed.
-- **Found while building, not fixed (needs a decision):** live, the circuit breaker blocks **every** bot's new entries
+- **Found while building (fixed later the same day, see above):** live, the circuit breaker blocks **every** bot's new entries
   while the regime is risk-off (`risk/circuit_breaker.py`), but the backtester only passes the flag in `Context` and
   no daily bot except `anomaly_scanner` reads it; the parity replay neutralises the breaker. So the official
   backtests of xs_momentum, rsi2, donchian etc. take entries in risk-off periods that live trading would refuse.
   Either model the block in the engine (and re-run the table) or drop it live.
 - The main database still has no EFA / AGG / IEF / ^IRX daily bars (the study ran on a copy because the engine was
   running). They backfill on first use.
-- Engine / kill-switch / standby state is unchanged from 2026-09-15 below.
 
 ## State on 2026-09-15
 
@@ -100,12 +120,13 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- Push the local commits to GitHub?
-- Build Approach B (risk-parity rotator) anyway as a low-drawdown sleeve? Recommendation: no.
-- Risk-off entry block: model it in the backtester, or remove it live?
-- Phase 1: adopt the proposed allocations (item 4 / roadmap), intraday bots, earnings_gap and ttm_squeeze to 0%,
-  regime_etf `stop_atr=2.0`, reset xs_momentum's saved settings?
-- Resume trading after the kill switch (paper) once the allocations are decided?
+- **Make the regime-timed core the centre of the book?** Proposal in [portfolio-book.md](portfolio-book.md): regime_etf
+  60% with `position_weight=1.0` on SPY, stock bots scaled to 40%, core exempt from the 25% sector cap. Not applied.
+- **Leverage later?** Back-of-envelope: 1.5× the timed core roughly matches SPY's 8-year return with half its
+  drawdown. Needs margin costs and the breaker in the backtester first. Paper only.
+- Keep the stock bots at reduced weight (forward test keeps running) or drop them to 0%?
+- Merge `feat/portfolio-book` into `main`? Push to GitHub?
+- Build Approach B (risk-parity rotator) as a low-drawdown sleeve? Recommendation: no.
 
 ## Working notes (gotchas)
 

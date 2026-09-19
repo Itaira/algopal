@@ -49,7 +49,7 @@ class IntradayReversal(Strategy):
     key = "intraday_reversal"
     name = "Intraday Reversal at VWAP band (range days)"
     timeframe = "1m"
-    default_weight = 0.03
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "weak"
     doc_ref = "docs/research-intraday.md#1-intraday-candlestick-patterns-with-confirmation"
     warmup_bars = 390 * 3

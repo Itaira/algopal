@@ -56,7 +56,7 @@ class VWAPPullback(Strategy):
     key = "vwap_pullback"
     name = "VWAP First Pullback (trend days, candle trigger)"
     timeframe = "1m"
-    default_weight = 0.05
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "weak"
     doc_ref = "docs/research-intraday.md#2-vwap-based-strategies"
     warmup_bars = 390 * 3

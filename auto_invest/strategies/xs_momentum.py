@@ -19,7 +19,7 @@ class CrossSectionalMomentum(Strategy):
     key = "xs_momentum"
     name = "12-1 Cross-Sectional Momentum"
     timeframe = "daily"
-    default_weight = 0.20
+    default_weight = 0.25
     evidence = "strong"
     doc_ref = "docs/research.md#3-momentum-cross-sectional-12-1-dual-momentum"
     warmup_bars = 260

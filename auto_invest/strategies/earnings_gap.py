@@ -29,7 +29,7 @@ class EarningsGap(Strategy):
     key = "earnings_gap"
     name = "Earnings Gap-and-Go"
     timeframe = "daily"
-    default_weight = 0.10
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "moderate"
     doc_ref = "docs/research.md#7-news--sentiment-pead-media-sentiment-llm-sentiment"
     warmup_bars = 60

@@ -52,7 +52,7 @@ class GapFill(Strategy):
     key = "gap_fill"
     name = "Small Gap Fill"
     timeframe = "1m"
-    default_weight = 0.05
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "moderate"
     doc_ref = "docs/research-intraday.md#5-intraday-mean-reversion-rsi2-bollinger-keltner-gap-fill"
     warmup_bars = 390 * 3

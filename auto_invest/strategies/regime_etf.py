@@ -36,7 +36,7 @@ class RegimeETF(Strategy):
     key = "regime_etf"
     name = "Regime ETF Trend"
     timeframe = "daily"
-    default_weight = 0.20
+    default_weight = 0.15
     evidence = "strong"
     doc_ref = "docs/research.md#1-trend-following-ma-crossovers-200-day-filter-donchianturtle"
     warmup_bars = 260
@@ -45,8 +45,8 @@ class RegimeETF(Strategy):
 
     @classmethod
     def default_params(cls) -> dict:
-        return dict(symbols=["SPY", "QQQ"], sma_len=200, mom_lookback=252, atr_len=14, stop_atr=3.0,
-                    trail_atr=4.0, tbill_annual=0.045)
+        return dict(symbols=["SPY", "QQQ"], sma_len=200, mom_lookback=252, atr_len=14, stop_atr=2.0,
+                    trail_atr=4.0, tbill_annual=0.045, position_weight=None)
 
     def universe(self, symbols: list[str]) -> list[str]:
         present = set(symbols)
@@ -80,7 +80,8 @@ class RegimeETF(Strategy):
             if stop >= close:
                 continue
             out.append(Signal(strategy=self.key, symbol=sym, ts=last_ts(df), entry_price=close, stop=stop,
-                              target=None, strength=1.0, meta={"regime": True}))
+                              target=None, strength=1.0, target_weight=p["position_weight"],
+                              meta={"regime": True}))
         return out
 
     def manage(self, pos: PositionView, df: pd.DataFrame, ctx: Context) -> ExitInstruction | None:

@@ -27,7 +27,7 @@ def _load_all():
     # Import lazily so the registry module has no import cycles.
     import importlib
 
-    for mod in ("regime_etf", "xs_momentum", "dual_momentum", "rsi2_reversion", "donchian_breakout", "ttm_squeeze",
+    for mod in ("regime_etf", "xs_momentum", "dual_momentum", "core_holding", "rsi2_reversion", "donchian_breakout", "ttm_squeeze",
                 "candle_confluence", "orb_stocks_in_play", "earnings_gap",
                 # v2 fast intraday (1-minute) strategies
                 "orb_v2", "noise_band_momentum", "last30_momentum", "gap_fill", "vwap_pullback", "intraday_reversal",

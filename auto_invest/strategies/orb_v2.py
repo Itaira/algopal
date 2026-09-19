@@ -50,7 +50,7 @@ class ORBv2(Strategy):
     key = "orb_v2"
     name = "Opening Range Breakout v2 (stocks in play)"
     timeframe = "1m"
-    default_weight = 0.10
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "moderate"
     doc_ref = "docs/research-intraday.md#3-opening-range-breakout-orb"
     warmup_bars = 390 * 3

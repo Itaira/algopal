@@ -100,6 +100,8 @@ class ReplayOrchestrator:
     def entry_decision(self, symbol: str, sector: str, correlations: list[float],
                        respect_regime: bool = True) -> Decision:
         room = len(self.repo.open_positions()) < self.profile.max_positions
+        if room and respect_regime and not self.regime_on:       # the circuit breaker's risk-off entry block
+            return Decision(allowed=False, reasons=["risk-off"])
         return Decision(allowed=room, reasons=[] if room else ["max positions"])
 
 
