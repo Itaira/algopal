@@ -1,8 +1,24 @@
-# Next steps (session handoff, updated 2026-09-15)
+# Next steps (session handoff, updated 2026-09-19)
 
 Read this first in a new session. It says where the work stopped, what is decided, and what to do next.
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
+
+## State on 2026-09-19 (latest)
+
+- **New work designed, not built:** a cross-asset **dual-momentum rotator** (`dual_momentum`), the
+  highest-value idea we have not yet tested for actually beating SPY. Full approved design in
+  [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
+  Thesis: nothing we have beats SPY on *return*; the honest path is a **higher-Sharpe, diversified,
+  regime-aware stream** (Antonacci GEM shape) that dodges SPY's −20–25% drawdowns, proven unlevered first,
+  levered later. **User decision: unlevered first, lever later.**
+- **Next session's first task:** implement Approach A per the spec's implementation order — add `EFA`,
+  `AGG`, `IEF` to the ETF universe and verify their daily bars backfill (blocker if data is thin), then
+  write `DualMomentum` (TDD), backtest over full/active/8-year windows, walk-forward the two params, and
+  only propose a live allocation if it clears the roadmap gate (OOS Sharpe ≥ 0.8, DD ≤ 15%, return/DD >
+  SPY). Register at 0% weight until then. Approach B (broad risk-parity rotator) is the same engine with a
+  `select_mode` flip — build after A passes.
+- Engine/kill-switch/standby state is unchanged from 2026-09-15 below.
 
 ## State on 2026-09-15
 
@@ -49,6 +65,11 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Next steps, in priority order
 
+0. **Build `dual_momentum` (Approach A)** — the new headline effort. Follow the implementation order in
+   [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md):
+   add `EFA`/`AGG`/`IEF` + verify data, write the strategy (TDD), backtest + walk-forward, gate at 0%
+   weight until it beats SPY on risk-adjusted terms. Then extend to Approach B. This supersedes tuning
+   the existing bots as the priority — we already know they don't beat SPY.
 1. ~~Analyst rating changes, TipRanks-style~~: done 2026-09-13, no edge ([analyst-ratings.md](analyst-ratings.md)).
    Priced on the rating day; star firms don't persist. Weak lead: small target raises (< 10%) as an entry veto.
 2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).

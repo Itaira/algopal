@@ -80,8 +80,15 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 ## Phase 3 — Add edges that diversify
 
 - [ ] **Multi-asset trend following** (SPY, international, bonds, gold, commodities ETFs): decades of evidence
-  and low correlation to the stock bots. Highest expected value of any new bot.
-- [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost.
+  and low correlation to the stock bots. Highest expected value of any new bot. **Designed 2026-09-19** as
+  Approach B (broad risk-parity rotator) — the same engine as the dual-momentum item below, with a
+  `select_mode` flip. Build after Approach A passes. Spec:
+  [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
+- [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost. **Designed 2026-09-19, next to build**
+  (`dual_momentum`, Approach A, Antonacci GEM shape: US/international equity, rotate to bonds when absolute
+  momentum fails the T-bill hurdle; unlevered first, lever later). Register at 0% until it clears the gate
+  (OOS Sharpe ≥ 0.8, DD ≤ 15%, return/DD > SPY). Spec:
+  [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
 - [ ] **Something useful to hold in risk-off.** Bonds or T-bills instead of idle cash when the regime flag is off.
 - [ ] **Quality or low-volatility tilt** inside the momentum book to cut its crash risk.
 - [x] **Analyst rating changes, TipRanks-style.** Tested 2026-09-13 on 166,770 Yahoo ratings (300 firms, 2012–2026,

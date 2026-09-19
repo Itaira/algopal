@@ -21,6 +21,20 @@ News sentiment (Claude or rule scorer) is a filter on all of them: a symbol with
 headlines in three days, or sentiment ≤ −0.5, is vetoed for new longs (when the profile's veto is on),
 and a ±25% sizing tilt follows the score.
 
+## Planned (designed, not built)
+
+| Key | Name | Timeframe | Status | Design |
+|---|---|---|---|---|
+| dual_momentum | Cross-asset dual-momentum rotator (Antonacci GEM) | daily | designed 2026-09-19, next to build | [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md) |
+
+The first new bot aimed squarely at *beating SPY on return*, not just risk-adjusted terms. Monthly rotation
+across US / international equity with an absolute-momentum (T-bill hurdle) gate that rotates into bonds when
+nothing trends — reusing `xs_momentum`'s 12-1 score + inverse-vol vol-target and `regime_etf`'s hurdle. Built
+unlevered first (Approach A, hold one asset); the same engine extends to a broad risk-parity rotator
+(Approach B) by widening the universe and flipping selection to "hold all above hurdle." Registered at 0%
+weight until it clears the roadmap gate. Full rationale, universe, sizing, validation plan and open
+questions in the linked spec.
+
 ## Rules (long only in v1)
 
 **regime_etf** — SPY/QQQ. Long when close > SMA(200) and 12-month return > T-bill hurdle (4.5%),
