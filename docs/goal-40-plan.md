@@ -53,6 +53,9 @@ housekeeping. Stage 2 is next, as a sleeve of at most about a third of the accou
   sized so the account-level drawdown stays inside the breaker.
 - **Gate:** the chosen core beats the Stage 0 book on return per drawdown over 1994–2026 and both halves.
 
+> **Decision pending (rule by 2026-10-15):** paid survivorship-free data. Stage 2 runs on free data until then, and no
+> free-data result may be funded. See [next-steps.md](next-steps.md) and [data-sources.md](data-sources.md).
+
 ### Stage 2 — Use the small-account advantage. Target: 15–25%, drawdown −35% to −50%
 - Move the stock bots' universe from the S&P 500 to **small and mid caps** (S&P 600 / Russell 2000 members with a
   liquidity floor), where momentum, post-earnings drift and insider buying are documented to be several times

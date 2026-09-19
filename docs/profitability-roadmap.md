@@ -96,6 +96,15 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 
 ## Phase 3 — Add edges that diversify
 
+- [ ] **DECISION NEEDED (by 2026-10-15): paid survivorship-free data for small caps.** Norgate Data Platinum ($346.50 /
+  6 months; delisted stocks and index membership from 1990) or EODHD Fundamentals ($59.99 / month). Until it is ruled,
+  small-cap research runs on free data and none of its results may be given capital
+  ([data-sources.md](data-sources.md#survivorship-free-data-for-small-caps-decision-pending)).
+- [ ] **Small and mid caps, concentrated momentum** (Stage 2 of [goal-40-plan.md](goal-40-plan.md)). The untested
+  small-account advantage: every earlier "no edge" result was on S&P 500 large caps. Started 2026-09-20 on free data.
+  Gate: out-of-sample Sharpe ≥ 0.8 after 0.2–0.5% costs on survivorship-free data, two samples, both halves; sleeve
+  capped at about a third of the account (user's drawdown limit −30%).
+
 - [ ] **Multi-asset trend following** (SPY, international, bonds, gold, commodities ETFs): decades of evidence
   and low correlation to the stock bots. Highest expected value of any new bot. **Designed 2026-09-19** as
   Approach B (broad risk-parity rotator) — the same engine as the dual-momentum item below, with a

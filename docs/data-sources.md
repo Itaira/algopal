@@ -63,6 +63,34 @@ symbols to keep the last few days current (Massive is end-of-day, not real-time)
 one throwaway analysis script after a day of heavy yfinance/Massive traffic; a script that only needs the already-
 cached history should read `Repo.get_bars` directly instead of going through the provider.
 
+## Survivorship-free data for small caps (decision pending)
+
+**Status 2026-09-20: DECISION NEEDED SOON.** The user chose to start Stage 2 of [goal-40-plan.md](goal-40-plan.md) on
+free data and rule on a paid source later. Deadline set in [next-steps.md](next-steps.md): the first Stage 2 result
+that looks worth funding, or 2026-10-15.
+
+What free data (yfinance, today's index members from Wikipedia) lacks, and why it matters more for small caps:
+- **Delisted companies.** Bankruptcies, delistings and takeovers are missing, so a backtest never buys a stock that
+  later died. Small companies disappear far more often than S&P 500 members, and momentum is drawn to the volatile
+  names that blow up. Expect returns overstated by several points a year.
+- **Historical index membership.** Which stocks were in the Russell 2000 or S&P 600 in a given year is unknown, so the
+  universe is built from today's members: companies that survived *and* did well enough to be in the index now.
+- **Corporate actions.** Ticker changes, spin-offs and final delisting prices are patchy.
+
+Consequence adopted as a rule: **a Stage 2 result on free data cannot be given capital.** It can kill an idea (if it
+fails even with the bias in its favour) or justify buying data. Measure every strategy against the *equal-weight
+average of the same biased universe*, not only against SPY, because that comparison cancels most of the bias.
+
+| Source | Price (checked 2026-09-20) | Delisted | Index membership through time | Notes |
+|---|---|---|---|---|
+| **Norgate Data, Platinum, US stocks** (preferred) | $346.50 / 6 months, $630 / year | yes, from 1990 | yes (Russell 2000, S&P 600 / 400 / 500 …) | Windows updater + Python package; free trial; check it runs on the Mac (or a Windows VM) |
+| Norgate Diamond | $787.50 / year | yes, from 1950 | yes | more history than needed |
+| **EODHD Fundamentals plan** (fallback) | $59.99 / month | yes, mostly from 2000 | no | plain web API; membership approximated by size and liquidity rules |
+| EODHD $19.99 plan | $19.99 / month | no | no | no better than free |
+| Sharadar SEP (Nasdaq Data Link) | not public | yes, from 1998 | S&P 500 only | not enough for small caps |
+
+Research data only; the live engine stays on the free feed either way.
+
 ## Following insiders and big investors
 
 The two suggested sites (HedgeFollow's insider tracker, TIKR's billionaire tracker) repackage public SEC filings:

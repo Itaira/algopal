@@ -4,6 +4,16 @@ Read this first in a new session. It says where the work stopped, what is decide
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
 
+> ## ⚠ DECISION NEEDED SOON: paid survivorship-free data for Stage 2
+> Stage 2 of the 40% plan (small and mid caps, concentrated momentum) was **started on free data on 2026-09-20 at the
+> user's instruction**. Free data (yfinance, today's index members) has no delisted companies and no historical index
+> membership, which in small caps can overstate returns by several points a year, so **no Stage 2 result on free
+> data may be given capital**: it can only kill an idea or justify buying data. The ruling needed: buy **Norgate
+> Data Platinum, US stocks** ($346.50 for 6 months / $630 a year; delisted stocks and Russell 2000 / S&P 600 membership
+> back to 1990; Windows updater, check the free trial on the Mac first) or the fallback **EODHD Fundamentals plan**
+> ($59.99 a month; delisted from ~2000, no index membership). Details: [data-sources.md](data-sources.md#survivorship-free-data-for-small-caps-decision-pending).
+> **Rule by: the first Stage 2 result that looks worth funding, or 2026-10-15, whichever comes first.**
+
 ## State on 2026-09-20 (early morning): trend core live, −30% limit
 
 - **User's limit: the largest drawdown they will sit through is −30%.** They asked for all ways of cutting drawdown
@@ -19,7 +29,8 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 - **Expect on Monday 2026-09-21:** the trend is on (SPY +6.9% above its average), so the core buys SPY with ~80% of equity.
 - Rejected with evidence: leverage (1.25× already −29%), volatility targeting, account drawdown control, bonds in
   risk-off, multi-asset trend, a Nasdaq core, monthly-checked rules (−35% in 2020).
-- Everything is merged into `main`; **not pushed** since the last push.
+- Everything is merged into `main` and **pushed to GitHub** (2026-09-20).
+- **Stage 2 started on free data** (user's instruction, 2026-09-20); see the decision box above.
 
 ## State on 2026-09-19 (late night): the 40% goal, and a correction to the timed core
 
@@ -157,10 +168,7 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- Push `main` to GitHub?
-- Stage 2 of [goal-40-plan.md](goal-40-plan.md) (small and mid caps, concentrated momentum) needs price history that
-  includes delisted stocks; free sources are poor. Is a paid data source acceptable (roughly $30–100 a month), or
-  should the test be done on free data with the survivorship caveat stated?
+- **Paid data for Stage 2: see the decision box at the top. Needs a ruling by 2026-10-15 at the latest.**
 
 ## What to do next (no decision needed)
 

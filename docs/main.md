@@ -7,6 +7,22 @@ An agentic paper-trading platform for US stocks. A manager agent orchestrates sc
 forecast, watchdog and fifteen strategy agents (eight swing, six fast intraday, one research-only) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
+**Status (2026-09-20).** Paper trading is live (SimBroker, $100,000). **Goal set by the user: 40% a year, largest
+tolerable drawdown −30%** ([goal-40-plan.md](goal-40-plan.md)). The account runs **`trend_core` at 80%** (SPY while
+more than 3% above its 200-day average, else T-bills: 10.2% a year, Sharpe 0.64, −22.8% since 1994 against SPY's 10.8%,
+0.51, −55%; [drawdown-study.md](drawdown-study.md)) and four stock bots kept small at 20%; the breaker halves sizes at
+−20%, halts at −25%, flattens at −30%. What the research has established so far: no stock-picking or rotation idea
+tested on S&P 500 large caps has an edge (anomaly signal, ML ranker, grid bot, insider buying, analyst ratings, six
+intraday bots, dual momentum); the stock-bot book's result depends on the position-slot lottery
+([portfolio-book.md](portfolio-book.md)); leverage on index timing never approaches 40% and brings −52% to −100%
+drawdowns ([leverage-study.md](leverage-study.md)). Backtests match the live agent trade for trade, all bots can be
+run as one account, and the live risk-off block is modelled. **Now:** Stage 2, small and mid caps with concentrated
+momentum, started on free data. **Decision needed soon (by 2026-10-15): paid survivorship-free data**
+([data-sources.md](data-sources.md#survivorship-free-data-for-small-caps-decision-pending)). Interactive Brokers stays
+gated behind two explicit flags. **Where to pick up: [next-steps.md](next-steps.md).**
+
+<details><summary>Earlier status (2026-09-13)</summary>
+
 **Status (2026-09-13):** v1 swing layer and v2 fast intraday layer built and backtested; dashboard "Studio"
 retouch (square edges, varied identity colours) with the KINETIC Bots brand, plain-English rulebooks, candle
 charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). anomaly detection runs as
@@ -16,6 +32,8 @@ show SPY and 60/40 on the same dates, match the live agent trade for trade, and 
 six intraday bots has an edge after costs. Runs locally on paper
 money (SimBroker), currently halted by the user's kill switch. Interactive Brokers stays gated behind two explicit
 flags. **Where to pick up: [next-steps.md](next-steps.md).**
+
+</details>
 
 ## Documents
 
