@@ -107,14 +107,42 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
         "mom_lookback": dict(label="Momentum lookback", kind="int", min=63, max=378, step=21, unit="days", group="Entry",
                              opt=[126, 252],
                              help="The return over this many days must beat the T-bill rate to stay invested."),
-        "stop_atr": dict(_SHARED["stop_atr"], opt=[2.0, 3.0, 4.0]),
+        "stop_atr": dict(_SHARED["stop_atr"], max=20, opt=[2.0, 3.0, 4.0]),
+        "trail_atr": dict(_SHARED["trail_atr"], kind="optional_float",
+                          help="Chandelier trail: the stop follows the highest price minus this many ATRs. Off: hold "
+                               "until the regime turns off (over 32 years the trail cost about 2 points a year)."),
         "tbill_annual": dict(label="Cash hurdle rate", kind="pct", min=0, max=0.1, step=0.0025, group="Entry",
                              help="Annual T-bill yield the momentum return must beat; otherwise cash is the better bet."),
+        "signal_symbol": dict(label="Time it on", kind="choice", choices=["self", "SPY", "QQQ"], group="Entry",
+                              help="self: each ETF is timed on its own trend. SPY or QQQ: the trend is read from that "
+                                   "index instead, which is how a leveraged ETF should be timed."),
         "position_weight": dict(label="Position size (share of slice)", kind="optional_float", min=0.05, max=1,
                                 step=0.05, group="Risk",
                                 help="Off: size by stop risk under the per-name cap (a few percent of the account). "
                                      "Set: each ETF is bought with this fraction of the bot's slice, which turns the "
                                      "bot into a market-timed core holding."),
+    },
+    "trend_core": {
+        "signal_symbol": dict(label="Index watched", kind="choice", choices=["SPY", "QQQ"], group="Entry",
+                              help="The index whose trend decides whether the core is invested."),
+        "sma_len": dict(label="Average length", kind="int", min=100, max=300, step=10, unit="days", group="Entry",
+                        opt=[150, 200, 250],
+                        help="The long-term average the index is compared with. 150 to 250 days all gave about the same "
+                             "result since 1994."),
+        "band": dict(label="Band around the average", kind="pct", min=0.0, max=0.08, step=0.005, group="Entry",
+                     opt=[0.02, 0.03, 0.04],
+                     help="Buy only after a close this far above the average and sell only after a close this far below "
+                          "it. Without a band the rule flips about 215 times in 32 years and loses 1 to 2 points a "
+                          "year to whipsaws; 3% to 6% all work."),
+        "symbols": dict(label="ETFs held", kind="symbols", group="Filters",
+                        help="What the core buys. SPY alone is unlevered. Adding SSO (2x) as a second symbol adds "
+                             "leverage: tested, and already at 1.25x the drawdown since 1994 reaches -29%."),
+        "first_weight": dict(label="Share of the first ETF", kind="pct", min=0.25, max=1.0, step=0.05, group="Risk",
+                             help="With SPY and a 2x fund, 75% means 1.25x exposure. 100% with one ETF."),
+        "stop_pct": dict(label="Crash stop", kind="pct", min=0.1, max=0.5, step=0.05, group="Risk", opt=[0.2, 0.25],
+                         help="Every position needs a stop. This one sits this far below the purchase price and was "
+                              "never hit in the 32-year test: the trend rule exits first. It cannot protect against "
+                              "an overnight gap."),
     },
     "core_holding": {
         "symbols": dict(label="ETFs held", kind="symbols", group="Filters",

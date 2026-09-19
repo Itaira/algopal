@@ -170,6 +170,44 @@ async def test_rotator_at_full_weight_leaves_room_for_costs(world):
     assert pos["qty"] * pos["avg_price"] > 100_000 * 0.98
 
 
+async def test_agent_drawdown_blocks_entries_but_keeps_managing(world):
+    """A bot past its own drawdown limit must stop buying but keep managing what it holds (its exits and stops)."""
+    settings, repo, provider, broker, orch = world
+    strat = AlwaysLong()
+    orch.strategies[strat.key] = strat
+    orch.allocations[strat.key] = 0.3
+    agent = StrategyAgent(strat, orch)
+    orch.strategy_agents[strat.key] = agent
+    repo.set_watchlist([dict(symbol="AAPL", rank=1, score=1.0), dict(symbol="MSFT", rank=2, score=0.9)])
+    await orch.tick()
+    await agent.run_once()
+    pos = repo.open_positions("always")[0]
+    agent.peak_slice_equity = agent.slice_equity() * 2          # pretend the bot is 50% under its peak
+    msg = await agent.run_once()
+    assert agent.state != "paused" and "drawdown" in msg
+    assert repo.open_positions("always")[0]["stop"] == pytest.approx(pos["avg_price"] * 0.97)   # manage() still ran
+    await orch.broker.submit_exit("AAPL", pos["qty"], "test")
+    await agent.run_once()
+    assert repo.open_positions("always") == []                   # and it did not buy again
+
+
+async def test_agent_drawdown_limit_comes_from_the_strategy(world):
+    settings, repo, provider, broker, orch = world
+
+    class NoLimit(AlwaysLong):
+        key, max_agent_drawdown = "nolimit", None
+
+    strat = NoLimit()
+    orch.strategies[strat.key] = strat
+    orch.allocations[strat.key] = 0.3
+    agent = StrategyAgent(strat, orch)
+    orch.strategy_agents[strat.key] = agent
+    repo.set_watchlist([dict(symbol="AAPL", rank=1, score=1.0)])
+    await orch.tick()
+    agent.peak_slice_equity = agent.slice_equity() * 2
+    assert "1 orders" in await agent.run_once()
+
+
 async def test_profile_and_allocation_controls_persist(world):
     settings, repo, provider, broker, orch = world
     orch.set_profile("aggressive")

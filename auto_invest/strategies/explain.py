@@ -35,6 +35,21 @@ STRATEGIES: dict[str, dict] = {
         edge="Momentum is one of the most replicated effects in finance: winners tend to keep winning for months.",
         fails_when="Sharp market reversals, when last year's losers rebound hardest (momentum crashes).",
         holding="About a month per rebalance"),
+    "trend_core": dict(
+        summary="The account's main holding. Owns the S&P 500 while the market is in a long-term uptrend and sits in "
+                "T-bills while it is not.",
+        buys_when=["{signal_symbol} closes more than {band} above its {sma_len}-day average",
+                   "then it buys {symbols} with its whole slice, on any day, not only at a month start"],
+        sells_when=["{signal_symbol} closes more than {band} below its {sma_len}-day average",
+                    "or the crash stop ({stop_pct} below the purchase price) is hit"],
+        risk="One large position. Since 1994 the worst fall was about -23% (2020 and 2022), against -55% for holding "
+             "the index. A stop cannot help with an overnight gap; the position size is the risk control.",
+        edge="Bear markets are long and volatile, and most of their damage comes after the index has already broken "
+             "its long-term average. Stepping aside then kept about all of the index's return (10.2% vs 10.8% a "
+             "year since 1994) with less than half of its worst loss. The band removes most false alarms.",
+        fails_when="Sudden crashes that recover quickly (2020): it sells after the fall and buys back higher. "
+                   "Long sideways markets that cross the band repeatedly.",
+        holding="Months to years; about one round trip every two years"),
     "core_holding": dict(
         summary="Buys {symbols} with its slice of the account and holds. It is the plain market return that sits "
                 "under the trading bots, so capital they leave idle is invested instead of waiting in cash.",

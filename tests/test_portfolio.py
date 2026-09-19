@@ -146,3 +146,40 @@ def test_regime_etf_can_be_sized_by_weight():
     assert sig.target_weight == 0.5
     sig, = RegimeETF(symbols=["SPY"]).signals({"SPY": up}, Context())
     assert sig.target_weight is None
+
+
+# ---------------------------------------------------------------- regime_etf timed on another symbol (leveraged ETFs)
+def _month_start(df):
+    cut = [i for i in range(1, len(df)) if df.index[i].month != df.index[i - 1].month][-1]
+    return df.iloc[: cut + 1]
+
+
+def test_regime_etf_can_take_its_regime_from_the_index():
+    from auto_invest.strategies.base import PositionView
+
+    up, down = _month_start(bars(np.linspace(100, 200, 300))), _month_start(bars(np.linspace(200, 100, 300)))
+    strat = RegimeETF(symbols=["UPRO"], signal_symbol="SPY")
+    # the traded ETF looks weak but the index is risk-on: buy
+    sig, = strat.signals({"UPRO": down}, Context(history={"SPY": up}.get))
+    assert sig.symbol == "UPRO" and sig.stop < sig.entry_price
+    # the traded ETF looks strong but the index is risk-off: stay out, and exit if held
+    assert strat.signals({"UPRO": up}, Context(history={"SPY": down}.get)) == []
+    pos = PositionView(symbol="UPRO", strategy="regime_etf", qty=10, avg_price=150.0, stop=140.0, target=None,
+                       opened=up.index[-30], bars_held=29, highest=200.0)
+    out = strat.manage(pos, up, Context(history={"SPY": down}.get))
+    assert out is not None and out.exit and out.reason == "regime_off"
+    # default: the traded symbol's own trend, as before
+    assert RegimeETF(symbols=["UPRO"]).signals({"UPRO": down}, Context(history={"SPY": up}.get)) == []
+
+
+def test_regime_etf_trail_can_be_switched_off():
+    from auto_invest.strategies import param_meta
+    from auto_invest.strategies.base import PositionView
+
+    up = _month_start(bars(np.linspace(100, 200, 300)))
+    pos = PositionView(symbol="SPY", strategy="regime_etf", qty=10, avg_price=150.0, stop=100.0, target=None,
+                       opened=up.index[-30], bars_held=29, highest=200.0)
+    assert RegimeETF(symbols=["SPY"]).manage(pos, up, Context()).new_stop is not None       # default: chandelier trail
+    assert RegimeETF(symbols=["SPY"], trail_atr=None).manage(pos, up, Context()) is None     # off: hold until regime-off
+    # the dashboard accepts "off" for the trail and a wide crash-breaker stop
+    assert param_meta.validate("regime_etf", {"trail_atr": None, "stop_atr": 10.0}) == {"trail_atr": None, "stop_atr": 10.0}
