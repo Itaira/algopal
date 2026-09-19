@@ -22,7 +22,7 @@ class DonchianBreakout(Strategy):
     key = "donchian_breakout"
     name = "Donchian 20/10 Breakout"
     timeframe = "daily"
-    default_weight = 0.10
+    default_weight = 0.15
     evidence = "moderate"
     doc_ref = "docs/research.md#1-trend-following-ma-crossovers-200-day-filter-donchianturtle"
     warmup_bars = 260

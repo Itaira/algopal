@@ -35,7 +35,7 @@ class Last30Momentum(Strategy):
     key = "last30_momentum"
     name = "Last-30-Minute Market Momentum (SPY/QQQ)"
     timeframe = "1m"
-    default_weight = 0.05
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "moderate"
     doc_ref = "docs/research-intraday.md#6-time-of-day-effects"
     warmup_bars = 390 * 3

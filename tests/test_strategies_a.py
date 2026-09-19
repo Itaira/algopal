@@ -40,7 +40,7 @@ DOWN = np.linspace(200, 100, 300)
 # ---------------------------------------------------------------- regime_etf
 def test_regime_etf_registered_and_universe():
     s = get_strategy("regime_etf")
-    assert isinstance(s, RegimeETF) and s.key == "regime_etf" and s.default_weight == 0.20
+    assert isinstance(s, RegimeETF) and s.key == "regime_etf" and s.default_weight == 0.15
     assert s.universe(["AAPL", "QQQ", "SPY", "XLK"]) == ["SPY", "QQQ"]
 
 
@@ -161,7 +161,7 @@ def _oversold_series(drift=0.2, amp=4.0, n=297, drop=3.0):
 
 def test_rsi2_registered():
     s = get_strategy("rsi2_reversion")
-    assert isinstance(s, RSI2Reversion) and s.key == "rsi2_reversion" and s.default_weight == 0.15
+    assert isinstance(s, RSI2Reversion) and s.key == "rsi2_reversion" and s.default_weight == 0.12
 
 
 def test_rsi2_signal_on_oversold_dip():

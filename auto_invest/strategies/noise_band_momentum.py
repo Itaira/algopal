@@ -46,7 +46,7 @@ class NoiseBandMomentum(Strategy):
     key = "noise_band_momentum"
     name = "Intraday Noise-Band Momentum (SPY/QQQ)"
     timeframe = "1m"
-    default_weight = 0.10
+    default_weight = 0.00  # Phase 1 (2026-09-19): no edge after costs, off until a test says otherwise
     evidence = "moderate"
     doc_ref = "docs/research-intraday.md#2-vwap-based-strategies"
     warmup_bars = 390 * 5

@@ -16,7 +16,7 @@ class RSI2Reversion(Strategy):
     key = "rsi2_reversion"
     name = "Connors RSI(2) Mean Reversion"
     timeframe = "daily"
-    default_weight = 0.15
+    default_weight = 0.12
     evidence = "moderate"
     doc_ref = "docs/research.md#2-mean-reversion-connors-rsi2-bollinger-reversion"
     warmup_bars = 220
