@@ -146,6 +146,30 @@ async def test_rotator_sizes_by_weight_and_ignores_risk_off(world):
     assert 100_000 * 0.3 * 0.8 * 0.97 < notional <= 100_000 * 0.3 * 0.8 + 1
 
 
+async def test_rotator_at_full_weight_leaves_room_for_costs(world):
+    """100% of a 100% slice must still fill: the order is trimmed to the cash left after slippage and commission
+    (the backtester does the same), not rejected for insufficient cash."""
+    settings, repo, provider, broker, orch = world
+
+    class AllIn(Rotator):
+        key = "all_in"
+
+        def signals(self, bars, ctx):
+            return [Signal(s.strategy, s.symbol, s.ts, entry_price=s.entry_price, stop=s.stop, target_weight=1.0)
+                    for s in AlwaysLong.signals(self, bars, ctx)]
+
+    strat = AllIn()
+    orch.strategies[strat.key] = strat
+    orch.allocations[strat.key] = 1.0
+    agent = StrategyAgent(strat, orch)
+    orch.strategy_agents[strat.key] = agent
+    repo.set_watchlist([dict(symbol="AAPL", rank=1, score=1.0), dict(symbol="MSFT", rank=2, score=0.9)])
+    await orch.tick()
+    assert "1 orders" in await agent.run_once()
+    pos = repo.open_positions("all_in")[0]
+    assert pos["qty"] * pos["avg_price"] > 100_000 * 0.98
+
+
 async def test_profile_and_allocation_controls_persist(world):
     settings, repo, provider, broker, orch = world
     orch.set_profile("aggressive")

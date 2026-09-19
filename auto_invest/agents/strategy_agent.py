@@ -234,6 +234,8 @@ class StrategyAgent(BaseAgent):
         tilt = 1.0 + 0.25 * max(-1.0, min(1.0, self.orch.sentiment(sig.symbol)))
         if sig.target_weight is not None:       # rotator: a fraction of the bot's slice, never levered
             qty = int(self.slice_equity() * max(0.0, min(1.0, sig.target_weight)) * decision.size_multiplier // entry)
+            # like the backtester, trim to the cash on hand less an allowance for slippage and commission
+            qty = min(qty, int((await self.orch.broker.get_account()).cash * 0.995 // entry))
         else:
             qty = size_position(self.orch.equity, entry, sig.stop, self.orch.profile, kelly_fraction=kelly,
                                 size_multiplier=decision.size_multiplier * max(0.1, min(1.0, sig.strength)) * tilt,

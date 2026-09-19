@@ -185,6 +185,7 @@ class BacktestEngine:
         for market orders, the trigger for buy-stops."""
         if sig.target_weight is not None:       # rotator: a fraction of the bot's capital, never levered
             qty = int(equity * max(0.0, min(1.0, sig.target_weight)) // ref)
+            qty = min(qty, int(self.cash * 0.995 // ref))   # the live agent's allowance for slippage and commission
         else:
             qty = size_position(equity, ref, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
         if qty <= 0:

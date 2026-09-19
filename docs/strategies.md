@@ -16,24 +16,20 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 5% | §6 |
 | candle_confluence | Candlestick Confluence | daily | weak | 5% | §4 |
 | anomaly_scanner | Anomaly Scanner (anomaly detection), research only | daily | weak | 0% | [anomaly-scanner.md](anomaly-scanner.md) |
+| dual_momentum | Dual Momentum Rotator (GEM: SPY / EFA, else AGG, else cash), failed its gate | daily | strong (literature), none (our test) | 0% | [dual-momentum.md](dual-momentum.md) |
 
 News sentiment (Claude or rule scorer) is a filter on all of them: a symbol with two or more negative
 headlines in three days, or sentiment ≤ −0.5, is vetoed for new longs (when the profile's veto is on),
 and a ±25% sizing tilt follows the score.
 
-## Planned (designed, not built)
+## Dual-momentum rotator: built 2026-09-19, failed its gate
 
-| Key | Name | Timeframe | Status | Design |
-|---|---|---|---|---|
-| dual_momentum | Cross-asset dual-momentum rotator (Antonacci GEM) | daily | designed 2026-09-19, next to build | [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md) |
-
-The first new bot aimed squarely at *beating SPY on return*, not just risk-adjusted terms. Monthly rotation
-across US / international equity with an absolute-momentum (T-bill hurdle) gate that rotates into bonds when
-nothing trends — reusing `xs_momentum`'s 12-1 score + inverse-vol vol-target and `regime_etf`'s hurdle. Built
-unlevered first (Approach A, hold one asset); the same engine extends to a broad risk-parity rotator
-(Approach B) by widening the universe and flipping selection to "hold all above hurdle." Registered at 0%
-weight until it clears the roadmap gate. Full rationale, universe, sizing, validation plan and open
-questions in the linked spec.
+`dual_momentum` holds the better of SPY and EFA by 12-1 return if it beats the T-bill hurdle, else AGG, else cash;
+monthly; sized by portfolio weight (`Signal.target_weight`), not by the 7.5% per-name cap. Over 8 years its active
+Sharpe is 0.39 against SPY's 0.72 (return +60% vs +185%, drawdown −22% vs −34%), and none of 288 parameter
+combinations beats SPY's Sharpe over 5 or 8 years. It stays at 0% and should not be levered. Rules, the three engine
+hooks it needed, parity (0 differences), the robustness map, walk-forward and the Approach B pre-check are in
+[dual-momentum.md](dual-momentum.md).
 
 ## Rules (long only in v1)
 
@@ -281,6 +277,10 @@ bots are not covered by the replay: live they act on each completed 1-minute bar
    per-symbol cache computed once. Add new indicators to `FEATURES` only if their value does not depend on where the
    504-bar window starts (rolling windows, short Wilder/EMA periods); compute long EMAs on the window directly.
    `tests/test_features.py` must still show identical backtests with and without the cache.
+   Optional hooks (see [dual-momentum.md](dual-momentum.md)): `Signal.target_weight` sizes a position as a fraction
+   of the bot's capital instead of by stop risk under the per-name cap; `ctx.history(symbol)` returns any symbol's
+   bars up to now (also held ones, which `signals()` does not receive); `respects_regime = False` exempts a bot that
+   manages its own defensive rotation from the live risk-off entry block.
 2. Decorate with `@register` and add the module name to `registry._load_all`.
 3. Add fire / no-fire tests on synthetic bars plus a backtest smoke test (see `tests/test_strategies_*.py`).
 4. Backtest: `python -m auto_invest.backtest run --strategy <key>`; review with the vendored
