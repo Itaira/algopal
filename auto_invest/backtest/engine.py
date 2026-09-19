@@ -131,17 +131,17 @@ class BacktestEngine:
     def _equity(self, ts, field: str = "close") -> float:
         """Cash plus positions marked at this bar's close, or at its open (field="open": what the live agent sees
         when it sizes entries at the open; a symbol without a bar at ts keeps its last close)."""
-        val = self.cash
-        for sym, p in self.positions.items():
-            i = self._loc[sym].get(ts)
-            a = self._ohlc[sym]
-            if i is not None:
-                px = a[i, 0] if field == "open" else a[i, 3]
-            else:                                   # last close before ts (the symbol has no bar at ts)
-                j = int(np.searchsorted(self._ns[sym], ts.value, side="right")) - 1
-                px = a[j, 3] if j >= 0 else p.entry
-            val += p.qty * (px if not np.isnan(px) else p.entry)
-        return val
+        return self.cash + sum(self._value(sym, p, ts, field) for sym, p in self.positions.items())
+
+    def _value(self, sym: str, p: BTPosition, ts, field: str = "close") -> float:
+        i = self._loc[sym].get(ts)
+        a = self._ohlc[sym]
+        if i is not None:
+            px = a[i, 0] if field == "open" else a[i, 3]
+        else:                                   # last close before ts (the symbol has no bar at ts)
+            j = int(np.searchsorted(self._ns[sym], ts.value, side="right")) - 1
+            px = a[j, 3] if j >= 0 else p.entry
+        return p.qty * (px if not np.isnan(px) else p.entry)
 
     def _bar_at(self, sym: str, i: int) -> dict:
         o, h, lo, c, v = self._ohlc[sym][i]
@@ -152,6 +152,11 @@ class BacktestEngine:
         start = max(0, i + 1 - self.window)
         w = self.bars[sym].iloc[start: i + 1]
         return F.bind(w, self._feats[sym], start, i + 1) if self.precompute else w
+
+    def _open_notional(self, key: str, ts) -> float:
+        """Open notional of the bot `key`, marked at this bar's open (what the live agent's slice check sees)."""
+        return sum(self._value(sym, q, ts, "open") for sym, q in self.positions.items()
+                   if q.meta.get("strategy", self.strategy.key) == key)
 
     def _history(self, sym: str, ts) -> pd.DataFrame | None:
         """Context.history: the window of any symbol (held or not) ending at ts; None if it has no bar at ts."""
@@ -173,7 +178,8 @@ class BacktestEngine:
         comm = self._commission(p.qty)
         self.cash += fill * p.qty - comm
         pnl = (fill - p.entry) * p.qty - comm - p.meta.get("entry_comm", 0.0) + p.partial_pnl
-        self.trades.append(dict(symbol=sym, opened=p.opened, closed=ts, entry=p.entry, exit=fill, qty=p.qty,
+        self.trades.append(dict(symbol=sym, strategy=p.meta.get("strategy", self.strategy.key), opened=p.opened,
+                                closed=ts, entry=p.entry, exit=fill, qty=p.qty,
                                 pnl=pnl, ret=pnl / max(p.meta.get("equity_at_entry", self.start_cash), 1),
                                 r_multiple=(fill - p.entry) / p.initial_risk if p.initial_risk > 0 else 0.0,
                                 bars_held=p.bars_held, reason=reason))
@@ -183,11 +189,15 @@ class BacktestEngine:
     def _open(self, sig, px: float, ts, equity: float, ref: float):
         """Fill at px (+ slippage). Size and initial risk use `ref`, the price the live agent sizes with: the open
         for market orders, the trigger for buy-stops."""
+        share = self.strategy.slice_of(sig.strategy)         # the bot's allocation in a combined backtest, else None
+        capital = equity if share is None else equity * share
         if sig.target_weight is not None:       # rotator: a fraction of the bot's capital, never levered
-            qty = int(equity * max(0.0, min(1.0, sig.target_weight)) // ref)
+            qty = int(capital * max(0.0, min(1.0, sig.target_weight)) // ref)
             qty = min(qty, int(self.cash * 0.995 // ref))   # the live agent's allowance for slippage and commission
         else:
             qty = size_position(equity, ref, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
+        if share is not None:                   # like the live agent: a bot's open notional never exceeds its slice
+            qty = min(qty, int(max(0.0, capital - self._open_notional(sig.strategy, ts)) // ref))
         if qty <= 0:
             return
         fill = px * (1 + self.slip)
@@ -204,7 +214,8 @@ class BacktestEngine:
                                                 highest=fill, hold_max_bars=sig.hold_max_bars,
                                                 exit_at_close=sig.exit_at_close, plan=sig.exit_plan(),
                                                 meta={"entry_comm": self._commission(qty), "equity_at_entry": equity,
-                                                      "initial_risk": ref - sig.stop, **sig.meta})
+                                                      "initial_risk": ref - sig.stop, "strategy": sig.strategy,
+                                                      **sig.meta})
 
     # ---- main loop ----
     def run(self) -> BacktestReport:
@@ -288,7 +299,8 @@ class BacktestEngine:
                     F.unbind_all()
                     self._close(sym, float(bar["close"]), ts, "moc")
                     continue
-                pos_view = PositionView(symbol=sym, strategy=self.strategy.key, qty=p.qty, avg_price=p.entry,
+                pos_view = PositionView(symbol=sym, strategy=p.meta.get("strategy", self.strategy.key), qty=p.qty,
+                                        avg_price=p.entry,
                                         stop=p.stop, target=p.target, opened=p.opened, bars_held=p.bars_held,
                                         highest=p.highest, meta=p.meta)
                 ctx = self._ctx(ts)
@@ -318,6 +330,8 @@ class BacktestEngine:
                         finally:
                             F.unbind_all()
                         sigs = [s for s in sigs if s.stop < s.entry_price and s.symbol not in self.positions]
+                        if not ctx.regime_on:    # the live circuit breaker refuses new entries while risk-off
+                            sigs = [s for s in sigs if not self.strategy.owner(s.strategy).respects_regime]
                         if self.protections is not None:
                             sigs = [s for s in sigs if self.protections.allowed(s.symbol, i)]
                         if self.entry_filter is not None:
@@ -377,6 +391,7 @@ class BacktestEngine:
             regime_on = bool(v) if not pd.isna(v) else True
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
                        held=set(self.positions), sentiment=self.sentiment, history=lambda s: self._history(s, ts),
+                       owners={s: q.meta.get("strategy", self.strategy.key) for s, q in self.positions.items()},
                        # like the live agent: entries allowed now = min(5, free position slots)
                        max_new=min(self.max_new, max(0, self.profile.max_positions - len(self.positions))))
 

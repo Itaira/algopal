@@ -82,6 +82,7 @@ class Context:
     earnings_within: Callable[[str, int], bool] = lambda s, d: False
     sector: Callable[[str], str] = lambda s: ""
     history: Callable[[str], pd.DataFrame | None] = lambda s: None   # any symbol's bars up to now (held ones too)
+    owners: dict[str, str] = field(default_factory=dict)  # combined backtest: held symbol -> bot that holds it
 
 
 class Strategy(ABC):
@@ -113,6 +114,14 @@ class Strategy(ABC):
 
     def manage(self, pos: PositionView, df: pd.DataFrame, ctx: Context) -> ExitInstruction | None:
         """Called every bar for each open position with bars up to and including the current bar."""
+        return None
+
+    def owner(self, key: str) -> Strategy:
+        """The strategy behind a signal's or position's `strategy` key (a Book returns the member bot)."""
+        return self
+
+    def slice_of(self, key: str) -> float | None:
+        """Fraction of equity the bot `key` may hold (its allocation); None = the whole account."""
         return None
 
     def describe(self) -> dict:

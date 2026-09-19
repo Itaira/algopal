@@ -110,6 +110,22 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
         "stop_atr": dict(_SHARED["stop_atr"], opt=[2.0, 3.0, 4.0]),
         "tbill_annual": dict(label="Cash hurdle rate", kind="pct", min=0, max=0.1, step=0.0025, group="Entry",
                              help="Annual T-bill yield the momentum return must beat; otherwise cash is the better bet."),
+        "position_weight": dict(label="Position size (share of slice)", kind="optional_float", min=0.05, max=1,
+                                step=0.05, group="Risk",
+                                help="Off: size by stop risk under the per-name cap (a few percent of the account). "
+                                     "Set: each ETF is bought with this fraction of the bot's slice, which turns the "
+                                     "bot into a market-timed core holding."),
+    },
+    "core_holding": {
+        "symbols": dict(label="ETFs held", kind="symbols", group="Filters",
+                        help="Index ETFs to buy and hold. One symbol (SPY) or a mix such as SPY and AGG."),
+        "first_weight": dict(label="Share of the first ETF", kind="pct", min=0.1, max=1.0, step=0.05, group="Risk",
+                             opt=[0.6, 1.0],
+                             help="With more than one ETF, the first gets this share of the slice and the others "
+                                  "split the rest. 60% with SPY and AGG is the classic 60/40."),
+        "stop_pct": dict(label="Collapse stop", kind="pct", min=0.3, max=0.9, step=0.05, group="Risk", opt=[0.5, 0.6],
+                         help="Every position needs a stop. This one sits this far below the purchase price, so it "
+                              "only matters if the index itself collapses."),
     },
     "xs_momentum": {
         "top_n": dict(_SHARED["top_n"], label="Stocks held", max=50, opt=[10, 20, 30],
