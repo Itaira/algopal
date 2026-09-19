@@ -107,7 +107,10 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
         "mom_lookback": dict(label="Momentum lookback", kind="int", min=63, max=378, step=21, unit="days", group="Entry",
                              opt=[126, 252],
                              help="The return over this many days must beat the T-bill rate to stay invested."),
-        "stop_atr": dict(_SHARED["stop_atr"], opt=[2.0, 3.0, 4.0]),
+        "stop_atr": dict(_SHARED["stop_atr"], max=20, opt=[2.0, 3.0, 4.0]),
+        "trail_atr": dict(_SHARED["trail_atr"], kind="optional_float",
+                          help="Chandelier trail: the stop follows the highest price minus this many ATRs. Off: hold "
+                               "until the regime turns off (over 32 years the trail cost about 2 points a year)."),
         "tbill_annual": dict(label="Cash hurdle rate", kind="pct", min=0, max=0.1, step=0.0025, group="Entry",
                              help="Annual T-bill yield the momentum return must beat; otherwise cash is the better bet."),
         "signal_symbol": dict(label="Time it on", kind="choice", choices=["self", "SPY", "QQQ"], group="Entry",

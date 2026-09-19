@@ -99,6 +99,8 @@ class RegimeETF(Strategy):
             return None
         if not F.last(ref, "regime", p["sma_len"], p["mom_lookback"], p["tbill_annual"]) > 0:
             return ExitInstruction("regime_off", exit=True)
+        if p["trail_atr"] is None:
+            return None
         a = F.last(df, "atr", p["atr_len"])
         if not np.isfinite(a) or a <= 0:
             return None

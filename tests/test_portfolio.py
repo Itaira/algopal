@@ -170,3 +170,16 @@ def test_regime_etf_can_take_its_regime_from_the_index():
     assert out is not None and out.exit and out.reason == "regime_off"
     # default: the traded symbol's own trend, as before
     assert RegimeETF(symbols=["UPRO"]).signals({"UPRO": down}, Context(history={"SPY": up}.get)) == []
+
+
+def test_regime_etf_trail_can_be_switched_off():
+    from auto_invest.strategies import param_meta
+    from auto_invest.strategies.base import PositionView
+
+    up = _month_start(bars(np.linspace(100, 200, 300)))
+    pos = PositionView(symbol="SPY", strategy="regime_etf", qty=10, avg_price=150.0, stop=100.0, target=None,
+                       opened=up.index[-30], bars_held=29, highest=200.0)
+    assert RegimeETF(symbols=["SPY"]).manage(pos, up, Context()).new_stop is not None       # default: chandelier trail
+    assert RegimeETF(symbols=["SPY"], trail_atr=None).manage(pos, up, Context()) is None     # off: hold until regime-off
+    # the dashboard accepts "off" for the trail and a wide crash-breaker stop
+    assert param_meta.validate("regime_etf", {"trail_atr": None, "stop_atr": 10.0}) == {"trail_atr": None, "stop_atr": 10.0}
