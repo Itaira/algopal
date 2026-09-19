@@ -35,6 +35,7 @@ flags. **Where to pick up: [next-steps.md](next-steps.md).**
 | [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
+| [portfolio-book.md](portfolio-book.md) | Combined multi-bot backtest (`Book`), Phase 1 allocations applied, risk-off block modelled, core-and-satellite study (result: a regime-timed index core carries the value; nothing beats SPY's return unlevered) |
 | [dual-momentum.md](dual-momentum.md) | Dual-momentum rotator (GEM): rules, the weight-sizing / history / regime-exemption hooks, 5- and 8-year backtests, robustness map, walk-forward (result: fails the gate, stays at 0%) |
 | [analyst-ratings.md](analyst-ratings.md) | Analyst upgrades, downgrades, price targets and "star" firms, 2012–2026 (result: priced on the day, no edge) |
 | [insider-buying.md](insider-buying.md) | SEC Form 4 insider cluster buying event study, 2006–2026 (result: no reliable edge for the S&P 500) |

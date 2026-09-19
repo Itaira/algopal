@@ -7,20 +7,31 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 
 | Key | Name | Timeframe | Evidence | Default slice | Research |
 |---|---|---|---|---|---|
-| regime_etf | Regime ETF Trend | daily | strong | 20% | §1 |
-| xs_momentum | 12-1 Cross-Sectional Momentum | daily | strong | 20% | §3 |
-| rsi2_reversion | Connors RSI(2) Mean Reversion | daily | moderate | 15% | §2 |
+| regime_etf | Regime ETF Trend | daily | strong | 15% | §1 |
+| xs_momentum | 12-1 Cross-Sectional Momentum | daily | strong | 25% | §3 |
+| rsi2_reversion | Connors RSI(2) Mean Reversion | daily | moderate | 12% | §2 |
 | orb_stocks_in_play | Opening Range Breakout, 5-minute (superseded by orb_v2) | 5-min | moderate | 0% | §5 |
-| donchian_breakout | Donchian 20/10 Breakout | daily | moderate | 10% | §1 |
-| earnings_gap | Earnings Gap-and-Go | daily | moderate | 10% | §7 |
-| ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 5% | §6 |
-| candle_confluence | Candlestick Confluence | daily | weak | 5% | §4 |
+| donchian_breakout | Donchian 20/10 Breakout | daily | moderate | 15% | §1 |
+| earnings_gap | Earnings Gap-and-Go | daily | moderate | 0% (Phase 1) | §7 |
+| ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 0% (Phase 1) | §6 |
+| candle_confluence | Candlestick Confluence | daily | weak | 8% | §4 |
 | anomaly_scanner | Anomaly Scanner (anomaly detection), research only | daily | weak | 0% | [anomaly-scanner.md](anomaly-scanner.md) |
+| core_holding | Core Holding (buy and hold SPY or 60/40 with idle capital), off | daily | strong | 0% | [portfolio-book.md](portfolio-book.md) |
 | dual_momentum | Dual Momentum Rotator (GEM: SPY / EFA, else AGG, else cash), failed its gate | daily | strong (literature), none (our test) | 0% | [dual-momentum.md](dual-momentum.md) |
 
 News sentiment (Claude or rule scorer) is a filter on all of them: a symbol with two or more negative
 headlines in three days, or sentiment ≤ −0.5, is vetoed for new longs (when the profile's veto is on),
 and a ±25% sizing tilt follows the score.
+
+## The combined book (2026-09-19)
+
+Phase 1 allocations are applied (table above; the 6 intraday bots are at 0% too) and regime_etf's stop is 2× ATR.
+All bots can now be backtested together on one account (`backtest/portfolio.py` `Book`), and the backtester applies
+the live risk-off entry block. Result: the stock-bot book's Sharpe depends on the position-slot limit (0.43–1.11) and
+is not a stable edge; a buy-and-hold SPY core never beats SPY; a **regime-timed core** (`regime_etf` with
+`position_weight`) gives +118%, Sharpe 0.90, drawdown −10.6% over 8 years against SPY's +185%, 0.72, −33.7%, with or
+without the stock bots. Details and the decisions for the user: [portfolio-book.md](portfolio-book.md).
+**The results table further down predates the risk-off block and the 2× stop and needs a re-run.**
 
 ## Dual-momentum rotator: built 2026-09-19, failed its gate
 
