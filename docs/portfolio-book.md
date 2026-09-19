@@ -133,9 +133,26 @@ modelling it is that backtests and live now agree. **The official table in [stra
 both the block and the 2× stop and must be re-run** (`python -m auto_invest.backtest run --strategy all`, with the
 engine stopped or on a database copy).
 
+## Timed core applied live (2026-09-19, approved by the user)
+
+The paper account now runs: **regime_etf 60%** with `symbols=[SPY]`, `position_weight=1.0`, `stop_atr=2.0` (the
+timed core), and the stock bots kept small at **40%**: xs_momentum 17%, donchian_breakout 10%, rsi2_reversion 8%,
+candle_confluence 5%. Global position limit stays at 10. Set through the API, so it lives in the database's settings
+(`allocations`, `strategy_params`); the **code defaults are still the Phase 1 book** with risk-sized regime_etf, so a
+fresh database would need these settings applied again.
+
+- No sector-cap exemption was needed: the cap only refuses an entry when the sector's *existing* exposure is already
+  ≥ 25%, and the core buys one ETF from 0%.
+- **The core will not buy on Monday.** The rule enters on the first trading day of a month (or the day the regime
+  turns on), as in the backtest, so the first purchase is expected on **2026-10-01** if the regime is still on.
+- Live-only guards not in the backtest: sizes halve at a −10% account drawdown, each agent pauses at a −10% drawdown
+  of its own, and holding SPY counts as one correlated name against the 3-name correlation cap for stock entries.
+- Judge it after 60–90 days against the backtest's behaviour, not its return: it should hold SPY while the regime is
+  on, leave within days of a regime turn or a 2× ATR stop, and re-enter at the next month start.
+
 ## Decisions for the user
 
-1. **Make the timed core the centre of the book?** Proposal: `regime_etf` at 60% with `position_weight=1.0` on SPY
+1. ~~Make the timed core the centre of the book?~~ **Approved and applied 2026-09-19 (section above).** Proposal was: `regime_etf` at 60% with `position_weight=1.0` on SPY
    (or 0.5 each on SPY and QQQ), stock bots scaled to 40% (xs 17 / donchian 10 / rsi2 8 / candle 5), and exempt the
    core from the 25% sector cap. Expected from the backtest: about 55–65% of SPY's return, a drawdown near −10%,
    Sharpe at or a little above SPY's. Not applied: it changes what the paper account does, and the evidence for the
@@ -146,7 +163,7 @@ engine stopped or on a database copy).
    would have beaten it with a drawdown in the low −20s. That is arithmetic on one backtest, not a test, and it needs
    the breaker and margin costs in the backtester first. Paper only.
 3. **Global position limit.** Keep 10. The study gives no reason to prefer 20 or 30.
-4. **Stock bots.** They are not shown to add risk-adjusted value on top of the core. Keeping them at a reduced
+4. **Stock bots: decided 2026-09-19, keep them small (40% together).** They are not shown to add risk-adjusted value on top of the core. Keeping them at a reduced
    weight costs little and keeps the forward paper test running; dropping them to 0% is also defensible.
 
 ## Reproduce

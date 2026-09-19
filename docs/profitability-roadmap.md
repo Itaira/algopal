@@ -65,13 +65,14 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   **Done 2026-09-19:** `stop_atr=2.0` live and as the default.
 - [ ] **Correlation-aware allocation.** Most swing bots are long US large caps and move together. Weight bots by
   inverse volatility / risk parity using backtest return correlations instead of fixed percentages.
-- [ ] **Capital efficiency.** 1% risk per trade on 5–20% slices leaves most equity idle. Add portfolio-level
+- [x] **Capital efficiency.** 1% risk per trade on 5–20% slices leaves most equity idle. Add portfolio-level
   volatility targeting (e.g. 10% annual), with the regime ETF bot as a larger core holding.
   **Tested 2026-09-19 ([portfolio-book.md](portfolio-book.md)):** a combined multi-bot backtest now exists. A
   buy-and-hold SPY core never beats SPY and breaks the live drawdown limits; `regime_etf` sized by weight (a
   regime-timed core) gives +118%, Sharpe 0.90, drawdown −10.6% over 8 years vs SPY +185%, 0.72, −33.7%, and
   the stock bots add nothing reliable on top (their Sharpe swings 0.43–1.11 with the slot limit). Making it the
-  centre of the book awaits the user.
+  centre of the book: **approved and applied to the paper account 2026-09-19** (regime_etf 60% on SPY by weight, stock
+  bots 40%). Next: 60–90 days of paper results, then decide on leverage.
 
 ## Phase 2 — Data and execution realism
 

@@ -25,7 +25,9 @@ and a ±25% sizing tilt follows the score.
 
 ## The combined book (2026-09-19)
 
-Phase 1 allocations are applied (table above; the 6 intraday bots are at 0% too) and regime_etf's stop is 2× ATR.
+Phase 1 allocations are the code defaults (table above; the 6 intraday bots are at 0% too) and regime_etf's stop is
+2× ATR. **Live since 2026-09-19 the paper account runs the timed core:** regime_etf 60% on SPY with
+`position_weight=1.0`, xs_momentum 17%, donchian 10%, rsi2 8%, candle 5% (saved settings, not code defaults).
 All bots can now be backtested together on one account (`backtest/portfolio.py` `Book`), and the backtester applies
 the live risk-off entry block. Result: the stock-bot book's Sharpe depends on the position-slot limit (0.43–1.11) and
 is not a stable edge; a buy-and-hold SPY core never beats SPY; a **regime-timed core** (`regime_etf` with

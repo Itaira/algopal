@@ -20,7 +20,10 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
   vs SPY +185%, 0.72, −33.7%; adding the stock bots on top changes nothing on average. Nothing beats SPY's return
   unlevered. Caveats: 7 years cannot separate Sharpe 0.90 from 0.72; the 2× stop was picked on the same data (3× gives
   0.74); in the 5-year bull window the timed core only matches SPY's Sharpe.
-- **Branch `feat/portfolio-book`**: not merged, not pushed.
+- **Timed core applied live (user approved):** regime_etf 60% on SPY with `position_weight=1.0`, stock bots kept small
+  at 40% (xs 17 / donchian 10 / rsi2 8 / candle 5), 10 position slots. Lives in the database settings; code defaults
+  are still the Phase 1 book. The core enters at a month start, so its first buy is expected **2026-10-01**.
+- `feat/portfolio-book` is merged into `main` and `main` is pushed to GitHub (2026-09-19).
 - **Stale:** the official results table in strategies.md predates the risk-off block and the 2× stop. Re-run it
   (`python -m auto_invest.backtest run --strategy all`) with the engine stopped or on a database copy.
 - The main database still lacks 8-year history, EFA / AGG / IEF and ^IRX (studies ran on a scratch copy).
@@ -120,13 +123,20 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- **Make the regime-timed core the centre of the book?** Proposal in [portfolio-book.md](portfolio-book.md): regime_etf
-  60% with `position_weight=1.0` on SPY, stock bots scaled to 40%, core exempt from the 25% sector cap. Not applied.
-- **Leverage later?** Back-of-envelope: 1.5× the timed core roughly matches SPY's 8-year return with half its
-  drawdown. Needs margin costs and the breaker in the backtester first. Paper only.
-- Keep the stock bots at reduced weight (forward test keeps running) or drop them to 0%?
-- Merge `feat/portfolio-book` into `main`? Push to GitHub?
+- **Leverage later?** Only after 60–90 days of paper results that behave like the backtest. Back-of-envelope: 1.5× the
+  timed core roughly matches SPY's 8-year return with half its drawdown. Needs margin costs and the breaker in the
+  backtester first. Paper only.
 - Build Approach B (risk-parity rotator) as a low-drawdown sleeve? Recommendation: no.
+
+## What to do next (no decision needed)
+
+1. Check the paper account after 2026-10-01: did the core buy SPY with ~60% of equity, with a stop 2× ATR below?
+2. Re-run the official results table in strategies.md (stale: predates the risk-off block and the 2× stop), with the
+   engine stopped or on a database copy.
+3. Model the live breaker (size-halving at −10%, halt at −15%) and margin interest in the backtester, so a leverage
+   test is possible when the time comes.
+4. Housekeeping: copy the 3.1 M intraday bars from the old agent worktree into the main DB (engine stopped), remove
+   the leftover worktrees; backfill 8-year history, EFA / AGG / IEF and ^IRX into the main DB.
 
 ## Working notes (gotchas)
 
