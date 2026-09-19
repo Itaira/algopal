@@ -73,6 +73,9 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   the stock bots add nothing reliable on top (their Sharpe swings 0.43–1.11 with the slot limit). Making it the
   centre of the book: **approved and applied to the paper account 2026-09-19** (regime_etf 60% on SPY by weight, stock
   bots 40%). Next: 60–90 days of paper results, then decide on leverage.
+  **32-year check the same day ([leverage-study.md](leverage-study.md)):** as deployed the core earns 5.7% a year
+  (Sharpe 0.37) on SPY since 1994 vs 10.9% (0.51) held; dropping the trail and the tight stop gives ~8% at 0.5 with
+  a −24% drawdown. Leverage on it is off the table. Proposed: remove the trail and widen the stop (awaiting the user).
 
 ## Phase 2 — Data and execution realism
 

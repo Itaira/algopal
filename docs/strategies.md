@@ -35,6 +35,11 @@ is not a stable edge; a buy-and-hold SPY core never beats SPY; a **regime-timed 
 without the stock bots. Details and the decisions for the user: [portfolio-book.md](portfolio-book.md).
 **The results table further down predates the risk-off block and the 2× stop and needs a re-run.**
 
+**32-year check (2026-09-19, [leverage-study.md](leverage-study.md)):** on SPY since 1994 the timed core as deployed
+earns 5.7% a year (Sharpe 0.37) vs 10.9% (0.51) held; without the trail and the stop the same regime rule earns
+7.7–8.6% (0.49–0.54) with a −24% drawdown vs −55%. Leverage on it (2×, 3×, real and synthetic funds) never
+approaches the 40% goal and brings −52% to −90% drawdowns.
+
 ## Dual-momentum rotator: built 2026-09-19, failed its gate
 
 `dual_momentum` holds the better of SPY and EFA by 12-1 return if it beats the T-bill hurdle, else AGG, else cash;

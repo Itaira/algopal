@@ -35,6 +35,7 @@ flags. **Where to pick up: [next-steps.md](next-steps.md).**
 | [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
+| [leverage-study.md](leverage-study.md) | The 40%-a-year goal tested: timed core on 32 years of SPY (5.7% vs 10.9% buy-and-hold; the trail and stop are the main cost), 2× / 3× real and synthetic leveraged ETFs, timed and held (result: nothing near 40% without −60% to −100% drawdowns; stops do not cap gap losses) |
 | [portfolio-book.md](portfolio-book.md) | Combined multi-bot backtest (`Book`), Phase 1 allocations applied, risk-off block modelled, core-and-satellite study (result: a regime-timed index core carries the value; nothing beats SPY's return unlevered) |
 | [dual-momentum.md](dual-momentum.md) | Dual-momentum rotator (GEM): rules, the weight-sizing / history / regime-exemption hooks, 5- and 8-year backtests, robustness map, walk-forward (result: fails the gate, stays at 0%) |
 | [analyst-ratings.md](analyst-ratings.md) | Analyst upgrades, downgrades, price targets and "star" firms, 2012–2026 (result: priced on the day, no edge) |

@@ -4,6 +4,21 @@ Read this first in a new session. It says where the work stopped, what is decide
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
 
+## State on 2026-09-19 (late night): the 40% goal, and a correction to the timed core
+
+- **Goal set by the user: 40% a year**, pursued with stop-losses and watchdogs. They were told plainly it is far above
+  anything tested. Treat it as the direction; report every idea's return next to its worst loss.
+- **Leverage study done** ([leverage-study.md](leverage-study.md)), on 32 years of SPY and real + synthetic 2× / 3× funds.
+  **Correction:** the timed core as deployed earns 5.7% a year (Sharpe 0.37) since 1994 vs 10.9% (0.51) for holding
+  SPY; the 8-year study flattered it. The 4× ATR trail and the 2× ATR stop cost ~2–3 points a year; without them the
+  rule earns 7.7–8.6% at Sharpe ~0.5, drawdown −24% vs −55%. Leverage on the rule: 2× timed 7.9% / −52%, 3× timed
+  9.2% / −73%, UPRO timed 16.4% / −61%, TQQQ timed 12.2% / −63%. The only 40% in the data is TQQQ held from 2010
+  (−82% drawdown); 3× Nasdaq from 2000 is wiped out. Stops do not cap gap losses (worst days −15% to −35%).
+- **Live account unchanged so far:** regime_etf 60% on SPY with stop 2 / trail 4. It does not trade before 2026-10-01.
+  **Proposed and awaiting the user:** trail off, wide stop (see Open questions).
+- New code: `regime_etf.signal_symbol` (time a leveraged ETF on its index). Branch **`feat/leverage-study`**, not
+  merged, not pushed.
+
 ## State on 2026-09-19 (night): paper trading resumed, combined book tested
 
 - **Paper trading is running again** (user approved): engine restarted on current code, kill switch released,
@@ -123,9 +138,14 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- **Leverage later?** Only after 60–90 days of paper results that behave like the backtest. Back-of-envelope: 1.5× the
-  timed core roughly matches SPY's 8-year return with half its drawdown. Needs margin costs and the breaker in the
-  backtester first. Paper only.
+- **Fix the live core's settings?** Remove the chandelier trail and widen the stop to a crash breaker (keep the
+  200-day SMA + momentum regime). 32-year evidence: Sharpe 0.37 → ~0.5, return 5.7% → ~8% a year, same drawdown.
+- **Timed core or plain SPY core?** Timing does not raise return (8% vs 10.9%); it halves the drawdown (−24% vs −55%).
+  For a return goal, plain SPY earns more, but a −55% drawdown trips the live breaker (halt −15%, flatten −20%).
+- **How to pursue 40%:** proposal is a small, explicitly speculative sleeve (about 10% of the account, −80% accepted
+  up front) with the other 90% in what the long data supports. Position size is the only control that works against
+  gaps. What goes in the sleeve is open (3× fund timed on its index is the tested candidate: 16% a year, −61%).
+- Merge `feat/leverage-study` into `main` and push?
 - Build Approach B (risk-parity rotator) as a low-drawdown sleeve? Recommendation: no.
 
 ## What to do next (no decision needed)
