@@ -6,6 +6,8 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 ## State on 2026-09-19 (late night): the 40% goal, and a correction to the timed core
 
+- **The plan toward the goal is [goal-40-plan.md](goal-40-plan.md)** (stages 0–4 with gates). It needs one input from the
+  user: the largest account drawdown they would sit through.
 - **Goal set by the user: 40% a year**, pursued with stop-losses and watchdogs. They were told plainly it is far above
   anything tested. Treat it as the direction; report every idea's return next to its worst loss.
 - **Leverage study done** ([leverage-study.md](leverage-study.md)), on 32 years of SPY and real + synthetic 2× / 3× funds.
