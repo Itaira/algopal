@@ -98,7 +98,8 @@ class StrategyAgent(BaseAgent):
         room = max(0, self.orch.profile.max_positions - len(self.repo.open_positions()))
         return Context(regime_on=self.orch.regime_on, now=pd.Timestamp(clock.now()), equity=self.orch.equity,
                        held=held, max_new=min(room, 5), sentiment=self.orch.sentiment,
-                       earnings_within=self.orch.earnings_within, sector=self.orch.sector_of)
+                       earnings_within=self.orch.earnings_within, sector=self.orch.sector_of,
+                       history=self.bars.get)
 
     # ---- main ----
     async def run_once(self) -> str:
@@ -215,7 +216,8 @@ class StrategyAgent(BaseAgent):
         if self.repo.open_positions_symbol(sig.symbol):
             return "already held by another agent"
         corr = self.orch.correlations_with_book(sig.symbol, self.bars)
-        decision = self.orch.entry_decision(sig.symbol, self.orch.sector_of(sig.symbol), corr)
+        decision = self.orch.entry_decision(sig.symbol, self.orch.sector_of(sig.symbol), corr,
+                                            respect_regime=self.strategy.respects_regime)
         if not decision.allowed:
             return "; ".join(decision.reasons) or "blocked by circuit breaker"
         if self.orch.profile.sentiment_veto:
@@ -230,9 +232,14 @@ class StrategyAgent(BaseAgent):
         kelly = kelly_from_trades([p["realized_pnl"] for p in self.repo.closed_positions(self.strategy.key)
                                    if p["realized_pnl"] is not None]) if self.orch.profile.kelly_cap else None
         tilt = 1.0 + 0.25 * max(-1.0, min(1.0, self.orch.sentiment(sig.symbol)))
-        qty = size_position(self.orch.equity, entry, sig.stop, self.orch.profile, kelly_fraction=kelly,
-                            size_multiplier=decision.size_multiplier * max(0.1, min(1.0, sig.strength)) * tilt,
-                            risk_override=self.orch.profile.fast_risk_per_trade if self.fast else None)
+        if sig.target_weight is not None:       # rotator: a fraction of the bot's slice, never levered
+            qty = int(self.slice_equity() * max(0.0, min(1.0, sig.target_weight)) * decision.size_multiplier // entry)
+            # like the backtester, trim to the cash on hand less an allowance for slippage and commission
+            qty = min(qty, int((await self.orch.broker.get_account()).cash * 0.995 // entry))
+        else:
+            qty = size_position(self.orch.equity, entry, sig.stop, self.orch.profile, kelly_fraction=kelly,
+                                size_multiplier=decision.size_multiplier * max(0.1, min(1.0, sig.strength)) * tilt,
+                                risk_override=self.orch.profile.fast_risk_per_trade if self.fast else None)
         cap = self.slice_equity() - self.open_notional()
         qty = min(qty, int(cap // entry)) if cap > 0 else 0
         if qty <= 0:

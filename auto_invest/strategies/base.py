@@ -20,6 +20,8 @@ class Signal:
     entry_type: str = "market"       # market | stop  (stop = buy-stop at entry_price)
     target: float | None = None
     strength: float = 1.0            # 0..1, scales size (multiplied into risk fraction)
+    target_weight: float | None = None  # rotators: hold this fraction (0..1) of the bot's capital; replaces the
+                                     # stop-risk sizing and the per-name cap
     hold_max_bars: int | None = None # time stop in bars of the strategy timeframe
     exit_at_close: bool = False      # intraday: flatten before session close
     # fast-exit toolkit (handled by the engine and the live agent, no manage() code needed)
@@ -79,6 +81,7 @@ class Context:
     sentiment: Callable[[str], float] = lambda s: 0.0    # -1..1
     earnings_within: Callable[[str, int], bool] = lambda s, d: False
     sector: Callable[[str], str] = lambda s: ""
+    history: Callable[[str], pd.DataFrame | None] = lambda s: None   # any symbol's bars up to now (held ones too)
 
 
 class Strategy(ABC):
@@ -90,6 +93,7 @@ class Strategy(ABC):
     warmup_bars: int = 260           # bars of history needed before the first signal
     evidence: str = "moderate"
     description: str = ""
+    respects_regime: bool = True     # False: exempt from the orchestrator's risk-off entry block
 
     def __init__(self, **params):
         self.params = self.default_params()

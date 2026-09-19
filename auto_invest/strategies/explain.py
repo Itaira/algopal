@@ -35,6 +35,21 @@ STRATEGIES: dict[str, dict] = {
         edge="Momentum is one of the most replicated effects in finance: winners tend to keep winning for months.",
         fails_when="Sharp market reversals, when last year's losers rebound hardest (momentum crashes).",
         holding="About a month per rebalance"),
+    "dual_momentum": dict(
+        summary="Once a month, holds whichever of US and international shares rose the most over the past year, "
+                "moves to bonds when neither beats cash, and to cash when bonds do not either.",
+        buys_when=["At the monthly rebalance, the asset has the best {lookback}-day return among {risky}, skipping the last {skip} days",
+                   "and that return beats the T-bill rate of {tbill_annual}",
+                   "otherwise the best of {defensive}, if it beats the same rate"],
+        sells_when=["At the next rebalance another asset is the pick, or nothing beats cash",
+                    "or the crash stop ({stop_atr} under the entry) is hit in between"],
+        risk="One position sized to {target_vol} target volatility, at most 100% of the bot's capital (no borrowing). "
+             "Exempt from the market risk-off block because it moves to bonds by itself.",
+        edge="Combines the two best-documented momentum effects: relative (winners keep winning) and absolute "
+             "(assets that lag cash tend to keep falling). The aim is to miss most of each bear market.",
+        fails_when="Fast V-shaped reversals: it exits after the fall and re-enters after the rebound. Bonds and "
+                   "shares falling together, as in 2022.",
+        holding="Months; at most one switch a month"),
     "rsi2_reversion": dict(
         summary="Buys short, sharp dips in stocks that are in a long-term uptrend, and sells on the bounce "
                 "a few days later.",

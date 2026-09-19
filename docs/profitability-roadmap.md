@@ -82,12 +82,16 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Multi-asset trend following** (SPY, international, bonds, gold, commodities ETFs): decades of evidence
   and low correlation to the stock bots. Highest expected value of any new bot. **Designed 2026-09-19** as
   Approach B (broad risk-parity rotator) — the same engine as the dual-momentum item below, with a
-  `select_mode` flip. Build after Approach A passes. Spec:
+  `select_mode` flip. **Not built: Approach A failed (below), and a frictionless pre-check of B on 2019–2026 gives
+  Sharpe ≤ 0.62 vs SPY's 0.72 (drawdown −13%, mostly thanks to gold). A drawdown reducer, not a way to beat SPY;
+  the user decides whether to build it** ([dual-momentum.md](dual-momentum.md)). Spec:
   [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
-- [ ] **Dual momentum / sector rotation** on ETFs, monthly, low cost. **Designed 2026-09-19, next to build**
-  (`dual_momentum`, Approach A, Antonacci GEM shape: US/international equity, rotate to bonds when absolute
-  momentum fails the T-bill hurdle; unlevered first, lever later). Register at 0% until it clears the gate
-  (OOS Sharpe ≥ 0.8, DD ≤ 15%, return/DD > SPY). Spec:
+- [x] **Dual momentum / sector rotation** on ETFs, monthly, low cost. **Built and tested 2026-09-19: fails the gate**
+  (`dual_momentum`, Approach A, Antonacci GEM shape: SPY / EFA, else AGG, else cash). 8 years: Sharpe 0.39 vs SPY
+  0.72, return +60% vs +185%, drawdown −22% vs −34%; 0 of 288 parameter combinations beat SPY's Sharpe over 5 or 8
+  years; walk-forward trails SPY in all 4 test years. Stays registered at 0%; do not lever it. It did add reusable
+  engine hooks (weight-based sizing, cross-symbol history, regime exemption) with 0 parity differences. Results:
+  [dual-momentum.md](dual-momentum.md). Spec:
   [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
 - [ ] **Something useful to hold in risk-off.** Bonds or T-bills instead of idle cash when the regime flag is off.
 - [ ] **Quality or low-volatility tilt** inside the momentum book to cut its crash risk.

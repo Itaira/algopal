@@ -1,4 +1,4 @@
-# Next steps (session handoff, updated 2026-09-19)
+# Next steps (session handoff, updated 2026-09-19, evening)
 
 Read this first in a new session. It says where the work stopped, what is decided, and what to do next.
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
@@ -6,19 +6,26 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 ## State on 2026-09-19 (latest)
 
-- **New work designed, not built:** a cross-asset **dual-momentum rotator** (`dual_momentum`), the
-  highest-value idea we have not yet tested for actually beating SPY. Full approved design in
-  [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md).
-  Thesis: nothing we have beats SPY on *return*; the honest path is a **higher-Sharpe, diversified,
-  regime-aware stream** (Antonacci GEM shape) that dodges SPY's −20–25% drawdowns, proven unlevered first,
-  levered later. **User decision: unlevered first, lever later.**
-- **Next session's first task:** implement Approach A per the spec's implementation order — add `EFA`,
-  `AGG`, `IEF` to the ETF universe and verify their daily bars backfill (blocker if data is thin), then
-  write `DualMomentum` (TDD), backtest over full/active/8-year windows, walk-forward the two params, and
-  only propose a live allocation if it clears the roadmap gate (OOS Sharpe ≥ 0.8, DD ≤ 15%, return/DD >
-  SPY). Register at 0% weight until then. Approach B (broad risk-parity rotator) is the same engine with a
-  `select_mode` flip — build after A passes.
-- Engine/kill-switch/standby state is unchanged from 2026-09-15 below.
+- **`dual_momentum` (Approach A) is built, tested, and fails its gate.** Full write-up: [dual-momentum.md](dual-momentum.md).
+  8 years (trading 2019-09-30 → 2026-09-11): Sharpe **0.39 vs SPY 0.72**, return +60% vs +185%, drawdown −22% vs −34%.
+  5 years: Sharpe 0.62 vs 1.06. **0 of 288** parameter combinations beat SPY's Sharpe in either window; walk-forward
+  trails SPY in all four test years. It is registered at **0% weight** and no allocation is proposed. Because its
+  Sharpe is below SPY's, **leverage would make it worse, not better**; the "lever later" step is off.
+- **Approach B is not built.** A rough frictionless pre-check (hold everything above the hurdle, inverse-vol) gives at
+  best Sharpe 0.62 vs SPY 0.72 over 8 years with drawdown −13% (helped by gold's 2024–26 run). It is a drawdown
+  reducer, not a way to beat SPY. Building it is the user's call; recommendation: no.
+- **What the build left behind (useful regardless):** `Signal.target_weight` (weight-based sizing instead of the 7.5%
+  per-name cap), `Context.history(symbol)`, `Strategy.respects_regime`; EFA / AGG / IEF in the ETF universe; parity
+  replay for the rotator with **0 differences** over 8 years (it found and fixed a live "insufficient cash" rejection
+  at 100% weight). Branch **`feat/dual-momentum`**, not merged into `main`, not pushed.
+- **Found while building, not fixed (needs a decision):** live, the circuit breaker blocks **every** bot's new entries
+  while the regime is risk-off (`risk/circuit_breaker.py`), but the backtester only passes the flag in `Context` and
+  no daily bot except `anomaly_scanner` reads it; the parity replay neutralises the breaker. So the official
+  backtests of xs_momentum, rsi2, donchian etc. take entries in risk-off periods that live trading would refuse.
+  Either model the block in the engine (and re-run the table) or drop it live.
+- The main database still has no EFA / AGG / IEF / ^IRX daily bars (the study ran on a copy because the engine was
+  running). They backfill on first use.
+- Engine / kill-switch / standby state is unchanged from 2026-09-15 below.
 
 ## State on 2026-09-15
 
@@ -65,11 +72,12 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Next steps, in priority order
 
-0. **Build `dual_momentum` (Approach A)** — the new headline effort. Follow the implementation order in
-   [superpowers/specs/2026-09-19-dual-momentum-rotator-design.md](superpowers/specs/2026-09-19-dual-momentum-rotator-design.md):
-   add `EFA`/`AGG`/`IEF` + verify data, write the strategy (TDD), backtest + walk-forward, gate at 0%
-   weight until it beats SPY on risk-adjusted terms. Then extend to Approach B. This supersedes tuning
-   the existing bots as the priority — we already know they don't beat SPY.
+0. ~~Build `dual_momentum` (Approach A)~~: done 2026-09-19, **fails the gate** ([dual-momentum.md](dual-momentum.md)).
+   Open follow-ups, in order of value: (a) decide the risk-off backtest ↔ live gap above; (b) the Phase 1 allocation
+   decisions (item 4), which are now the most direct way to improve results: the honest summary is that nothing we
+   have tested beats SPY, so the realistic goal is a lower-drawdown book, or simply holding SPY / 60-40;
+   (c) optional: a 20-year GEM run (EFA and AGG exist from 2003) to see whether the rule works across 2008, as a
+   fairness check, not as a reason to fund it; (d) merge `feat/dual-momentum` into `main`.
 1. ~~Analyst rating changes, TipRanks-style~~: done 2026-09-13, no edge ([analyst-ratings.md](analyst-ratings.md)).
    Priced on the rating day; star firms don't persist. Weak lead: small target raises (< 10%) as an entry veto.
 2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).
@@ -92,7 +100,9 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- Push the local commits to GitHub?
+- Push the local commits to GitHub? Merge `feat/dual-momentum` into `main`?
+- Build Approach B (risk-parity rotator) anyway as a low-drawdown sleeve? Recommendation: no.
+- Risk-off entry block: model it in the backtester, or remove it live?
 - Phase 1: adopt the proposed allocations (item 4 / roadmap), intraday bots, earnings_gap and ttm_squeeze to 0%,
   regime_etf `stop_atr=2.0`, reset xs_momentum's saved settings?
 - Resume trading after the kill switch (paper) once the allocations are decided?

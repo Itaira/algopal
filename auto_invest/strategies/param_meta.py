@@ -129,6 +129,37 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
         "rebalance": dict(label="Rebalance", kind="choice", choices=["monthly"], group="Timing",
                           help="How often the portfolio is re-ranked. Monthly keeps costs low."),
     },
+    "dual_momentum": {
+        "risky": dict(label="Growth assets", kind="symbols", group="Filters",
+                      help="Equity ETFs the bot chooses between each month. It holds the one with the best momentum."),
+        "defensive": dict(label="Defensive assets", kind="symbols", group="Filters",
+                          help="Bond ETFs held when no growth asset beats the cash hurdle."),
+        "skip": dict(label="Skip recent month", kind="int", min=0, max=42, step=1, unit="days", group="Entry",
+                     opt=[0, 21],
+                     help="Ignore the most recent days when scoring momentum. 21 is the 12-1 score used by the stock "
+                          "momentum bot; 0 is Antonacci's original 12-month return."),
+        "lookback": dict(label="Momentum lookback", kind="int", min=63, max=378, step=21, unit="days", group="Entry",
+                         opt=[126, 189, 252],
+                         help="Momentum is the return from this many days ago up to the skip window."),
+        "tbill_annual": dict(label="Cash hurdle rate", kind="pct", min=0, max=0.1, step=0.0025, group="Entry",
+                             opt=[0.0, 0.02, 0.045],
+                             help="An asset is held only if its momentum return beats this T-bill yield; otherwise bonds "
+                                  "or cash are the better bet."),
+        "defensive_gate": dict(label="Bonds must beat cash too", kind="bool", group="Entry", opt=[True, False],
+                               help="On: hold bonds only when they beat the cash hurdle, else sit in cash. Off: always "
+                                    "hold bonds when equities fail (the original rule)."),
+        "vol_len": dict(label="Volatility window", kind="int", min=20, max=120, step=5, unit="days", group="Risk",
+                        help="Days of returns used to measure the held asset's volatility for sizing."),
+        "target_vol": dict(label="Target volatility", kind="pct", min=0.05, max=0.4, step=0.01, group="Risk",
+                           help="The position is sized so its expected annual volatility is about this much, up to "
+                                "100% of the bot's capital. It never borrows."),
+        "stop_atr": dict(_SHARED["stop_atr"], max=20, opt=[3.0, 6.0, 10.0],
+                         help="Crash breaker only: the real exit is the monthly rebalance. After a stop-out the bot "
+                              "waits for the next month."),
+        "atr_len": dict(_SHARED["atr_len"], unit="days"),
+        "select_mode": dict(label="Selection", kind="choice", choices=["top1"], group="Entry",
+                            help="top1 holds the single best asset."),
+    },
     "rsi2_reversion": {
         "rsi_len": dict(label="RSI length", kind="int", min=2, max=14, step=1, unit="bars", group="Entry",
                         help="Length of the RSI oscillator. 2 makes it react to the last couple of days only."),
