@@ -110,6 +110,9 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
         "stop_atr": dict(_SHARED["stop_atr"], opt=[2.0, 3.0, 4.0]),
         "tbill_annual": dict(label="Cash hurdle rate", kind="pct", min=0, max=0.1, step=0.0025, group="Entry",
                              help="Annual T-bill yield the momentum return must beat; otherwise cash is the better bet."),
+        "signal_symbol": dict(label="Time it on", kind="choice", choices=["self", "SPY", "QQQ"], group="Entry",
+                              help="self: each ETF is timed on its own trend. SPY or QQQ: the trend is read from that "
+                                   "index instead, which is how a leveraged ETF should be timed."),
         "position_weight": dict(label="Position size (share of slice)", kind="optional_float", min=0.05, max=1,
                                 step=0.05, group="Risk",
                                 help="Off: size by stop risk under the per-name cap (a few percent of the account). "

@@ -46,7 +46,8 @@ class RegimeETF(Strategy):
     @classmethod
     def default_params(cls) -> dict:
         return dict(symbols=["SPY", "QQQ"], sma_len=200, mom_lookback=252, atr_len=14, stop_atr=2.0,
-                    trail_atr=4.0, tbill_annual=0.045, position_weight=None)
+                    trail_atr=4.0, tbill_annual=0.045, position_weight=None,
+                    signal_symbol="self")
 
     def universe(self, symbols: list[str]) -> list[str]:
         present = set(symbols)
@@ -56,6 +57,12 @@ class RegimeETF(Strategy):
         p = self.params
         return regime_series(df, p["sma_len"], p["mom_lookback"], p["tbill_annual"])
 
+    def _regime_df(self, df: pd.DataFrame, ctx: Context) -> pd.DataFrame | None:
+        """Bars the regime is read from: the traded symbol's own, or `signal_symbol`'s (a leveraged ETF is timed on
+        its index, whose trend is not distorted by the leverage)."""
+        sym = self.params["signal_symbol"]
+        return df if sym in (None, "", "self") else ctx.history(sym)
+
     def signals(self, bars: dict[str, pd.DataFrame], ctx: Context) -> list[Signal]:
         p = self.params
         wanted = set(p["symbols"])
@@ -63,11 +70,12 @@ class RegimeETF(Strategy):
         for sym, df in bars.items():
             if sym not in wanted or sym in ctx.held or df is None:
                 continue
-            if len(df) <= max(p["sma_len"], p["mom_lookback"]) + 1:
+            ref = self._regime_df(df, ctx)
+            if ref is None or len(ref) <= max(p["sma_len"], p["mom_lookback"]) + 1:
                 continue
             args = (p["sma_len"], p["mom_lookback"], p["tbill_annual"])
-            on_now = F.last(df, "regime", *args) > 0
-            on_prev = F.last(df, "regime", *args, back=1) > 0
+            on_now = F.last(ref, "regime", *args) > 0
+            on_prev = F.last(ref, "regime", *args, back=1) > 0
             if not on_now:
                 continue
             if not (is_month_start(df) or not on_prev):
@@ -86,9 +94,10 @@ class RegimeETF(Strategy):
 
     def manage(self, pos: PositionView, df: pd.DataFrame, ctx: Context) -> ExitInstruction | None:
         p = self.params
-        if df is None or len(df) <= max(p["sma_len"], p["mom_lookback"]):
+        ref = None if df is None else self._regime_df(df, ctx)
+        if ref is None or len(ref) <= max(p["sma_len"], p["mom_lookback"]):
             return None
-        if not F.last(df, "regime", p["sma_len"], p["mom_lookback"], p["tbill_annual"]) > 0:
+        if not F.last(ref, "regime", p["sma_len"], p["mom_lookback"], p["tbill_annual"]) > 0:
             return ExitInstruction("regime_off", exit=True)
         a = F.last(df, "atr", p["atr_len"])
         if not np.isfinite(a) or a <= 0:
