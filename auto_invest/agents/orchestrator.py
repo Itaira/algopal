@@ -216,8 +216,14 @@ class Orchestrator:
                               candidate_sector=candidate_sector, candidate_correlations=correlations or [],
                               regime_on=self.regime_on, manual_halt=self.manual_halt)
 
-    def entry_decision(self, symbol: str, sector: str, correlations: list[float]) -> Decision:
-        return self.breaker.evaluate(self.portfolio_state(sector or None, correlations))
+    def entry_decision(self, symbol: str, sector: str, correlations: list[float],
+                       respect_regime: bool = True) -> Decision:
+        """respect_regime=False: a bot that manages its own defensive rotation (Strategy.respects_regime) is not
+        blocked by the risk-off flag; every other guard still applies."""
+        state = self.portfolio_state(sector or None, correlations)
+        if not respect_regime:
+            state.regime_on = True
+        return self.breaker.evaluate(state)
 
     # ---- manager tick ----
     async def tick(self) -> str:

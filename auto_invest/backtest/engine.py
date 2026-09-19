@@ -153,6 +153,11 @@ class BacktestEngine:
         w = self.bars[sym].iloc[start: i + 1]
         return F.bind(w, self._feats[sym], start, i + 1) if self.precompute else w
 
+    def _history(self, sym: str, ts) -> pd.DataFrame | None:
+        """Context.history: the window of any symbol (held or not) ending at ts; None if it has no bar at ts."""
+        loc = self._loc.get(sym, {}).get(ts)
+        return None if loc is None else self._window(sym, loc)
+
     def _partial(self, sym: str, px: float, qty: int):
         p = self.positions[sym]
         fill = px * (1 - self.slip)
@@ -178,7 +183,10 @@ class BacktestEngine:
     def _open(self, sig, px: float, ts, equity: float, ref: float):
         """Fill at px (+ slippage). Size and initial risk use `ref`, the price the live agent sizes with: the open
         for market orders, the trigger for buy-stops."""
-        qty = size_position(equity, ref, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
+        if sig.target_weight is not None:       # rotator: a fraction of the bot's capital, never levered
+            qty = int(equity * max(0.0, min(1.0, sig.target_weight)) // ref)
+        else:
+            qty = size_position(equity, ref, sig.stop, self.profile, size_multiplier=max(0.1, min(1.0, sig.strength)))
         if qty <= 0:
             return
         fill = px * (1 + self.slip)
@@ -367,7 +375,7 @@ class BacktestEngine:
             v = self.regime.asof(ts)
             regime_on = bool(v) if not pd.isna(v) else True
         return Context(regime_on=regime_on, now=pd.Timestamp(ts), equity=self._equity(ts),
-                       held=set(self.positions), sentiment=self.sentiment,
+                       held=set(self.positions), sentiment=self.sentiment, history=lambda s: self._history(s, ts),
                        # like the live agent: entries allowed now = min(5, free position slots)
                        max_new=min(self.max_new, max(0, self.profile.max_positions - len(self.positions))))
 

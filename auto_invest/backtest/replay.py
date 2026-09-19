@@ -97,7 +97,8 @@ class ReplayOrchestrator:
     def correlations_with_book(self, symbol, bars) -> list[float]:
         return []
 
-    def entry_decision(self, symbol: str, sector: str, correlations: list[float]) -> Decision:
+    def entry_decision(self, symbol: str, sector: str, correlations: list[float],
+                       respect_regime: bool = True) -> Decision:
         room = len(self.repo.open_positions()) < self.profile.max_positions
         return Decision(allowed=room, reasons=[] if room else ["max positions"])
 

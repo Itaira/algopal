@@ -11,7 +11,8 @@ log = logging.getLogger(__name__)
 ETFS = [("SPY", "Index"), ("QQQ", "Index"), ("IWM", "Index"), ("DIA", "Index"), ("XLK", "Technology"),
         ("XLF", "Financials"), ("XLE", "Energy"), ("XLV", "Health Care"), ("XLY", "Consumer Discretionary"),
         ("XLI", "Industrials"), ("XLP", "Consumer Staples"), ("XLU", "Utilities"), ("XLB", "Materials"),
-        ("XLRE", "Real Estate"), ("XLC", "Communication Services"), ("GLD", "Commodity"), ("TLT", "Bonds")]
+        ("XLRE", "Real Estate"), ("XLC", "Communication Services"), ("GLD", "Commodity"), ("TLT", "Bonds"),
+        ("EFA", "International"), ("AGG", "Bonds"), ("IEF", "Bonds")]
 
 FALLBACK_STOCKS = [
     ("AAPL", "Information Technology"), ("MSFT", "Information Technology"), ("NVDA", "Information Technology"),
