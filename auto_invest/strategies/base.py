@@ -95,6 +95,7 @@ class Strategy(ABC):
     evidence: str = "moderate"
     description: str = ""
     respects_regime: bool = True     # False: exempt from the orchestrator's risk-off entry block
+    max_agent_drawdown: float | None = 0.10   # live: no new entries once the bot's own drawdown reaches this; None = off
 
     def __init__(self, **params):
         self.params = self.default_params()

@@ -122,6 +122,28 @@ _BY_STRATEGY: dict[str, dict[str, dict]] = {
                                      "Set: each ETF is bought with this fraction of the bot's slice, which turns the "
                                      "bot into a market-timed core holding."),
     },
+    "trend_core": {
+        "signal_symbol": dict(label="Index watched", kind="choice", choices=["SPY", "QQQ"], group="Entry",
+                              help="The index whose trend decides whether the core is invested."),
+        "sma_len": dict(label="Average length", kind="int", min=100, max=300, step=10, unit="days", group="Entry",
+                        opt=[150, 200, 250],
+                        help="The long-term average the index is compared with. 150 to 250 days all gave about the same "
+                             "result since 1994."),
+        "band": dict(label="Band around the average", kind="pct", min=0.0, max=0.08, step=0.005, group="Entry",
+                     opt=[0.02, 0.03, 0.04],
+                     help="Buy only after a close this far above the average and sell only after a close this far below "
+                          "it. Without a band the rule flips about 215 times in 32 years and loses 1 to 2 points a "
+                          "year to whipsaws; 3% to 6% all work."),
+        "symbols": dict(label="ETFs held", kind="symbols", group="Filters",
+                        help="What the core buys. SPY alone is unlevered. Adding SSO (2x) as a second symbol adds "
+                             "leverage: tested, and already at 1.25x the drawdown since 1994 reaches -29%."),
+        "first_weight": dict(label="Share of the first ETF", kind="pct", min=0.25, max=1.0, step=0.05, group="Risk",
+                             help="With SPY and a 2x fund, 75% means 1.25x exposure. 100% with one ETF."),
+        "stop_pct": dict(label="Crash stop", kind="pct", min=0.1, max=0.5, step=0.05, group="Risk", opt=[0.2, 0.25],
+                         help="Every position needs a stop. This one sits this far below the purchase price and was "
+                              "never hit in the 32-year test: the trend rule exits first. It cannot protect against "
+                              "an overnight gap."),
+    },
     "core_holding": {
         "symbols": dict(label="ETFs held", kind="symbols", group="Filters",
                         help="Index ETFs to buy and hold. One symbol (SPY) or a mix such as SPY and AGG."),

@@ -25,7 +25,8 @@ class StrategyAgent(BaseAgent):
         self.pending: list[Signal] = []
         self.last_signal_session = None
         self.peak_slice_equity: float | None = None
-        self.max_agent_drawdown = 0.10
+        self.max_agent_drawdown = strategy.max_agent_drawdown   # None: no per-bot drawdown block
+        self.dd_block: str | None = None
         self.bars: dict[str, pd.DataFrame] = {}
         self.fast = fast
         self.marks: dict[str, pd.Timestamp] = {}     # last bar ts per symbol already evaluated (fast agents)
@@ -49,15 +50,26 @@ class StrategyAgent(BaseAgent):
                          for p in self.repo.open_positions(self.strategy.key))
         return realized, unrealized
 
-    def check_agent_drawdown(self) -> bool:
-        """Pause this agent if its own P&L drawdown exceeds max_agent_drawdown of its slice."""
+    def check_agent_drawdown(self) -> str | None:
+        """Block this bot's new entries while its own P&L drawdown is at or past max_agent_drawdown of its slice.
+        It keeps managing what it holds: a bot that stopped looking after its positions would be the bigger risk."""
+        if self.max_agent_drawdown is None:
+            self.dd_block = None
+            return None
         realized, unrealized = self.strategy_pnl()
         cur = self.slice_equity() + realized + unrealized
         self.peak_slice_equity = max(self.peak_slice_equity or cur, cur)
-        if self.peak_slice_equity > 0 and 1 - cur / self.peak_slice_equity >= self.max_agent_drawdown:
-            self.pause(f"agent drawdown {(1 - cur / self.peak_slice_equity):.1%} >= {self.max_agent_drawdown:.0%}")
-            return True
-        return False
+        dd = 1 - cur / self.peak_slice_equity if self.peak_slice_equity > 0 else 0.0
+        block = f"agent drawdown {dd:.1%} >= {self.max_agent_drawdown:.0%}: no new entries" if dd >= self.max_agent_drawdown else None
+        if block and not self.dd_block:
+            self.log(block, "WARN")
+        self.dd_block = block
+        return block
+
+    def resume(self) -> None:
+        """A manual resume also restarts the bot's drawdown measurement from here."""
+        self.peak_slice_equity = None
+        super().resume()
 
     # ---- data ----
     def symbols(self) -> list[str]:
@@ -105,13 +117,12 @@ class StrategyAgent(BaseAgent):
     async def run_once(self) -> str:
         if not self.orch.agent_enabled(self.strategy.key):
             return "disabled"
-        if self.check_agent_drawdown():
-            return "paused: drawdown"
+        blocked = self.check_agent_drawdown()
         syms = self.symbols()
         if not syms:
             return "waiting for watchlist"
         bars = self.fetch_bars(syms)
-        msgs = []
+        msgs = [blocked] if blocked else []
         managed = await self.manage_positions()
         if managed:
             msgs.append(f"managed {managed}")
@@ -213,6 +224,8 @@ class StrategyAgent(BaseAgent):
 
     async def try_enter(self, sig: Signal) -> str | None:
         """Returns None on success, else the reason the entry was skipped."""
+        if self.dd_block:
+            return self.dd_block
         if self.repo.open_positions_symbol(sig.symbol):
             return "already held by another agent"
         corr = self.orch.correlations_with_book(sig.symbol, self.bars)
