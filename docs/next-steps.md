@@ -17,7 +17,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 - **What the build left behind (useful regardless):** `Signal.target_weight` (weight-based sizing instead of the 7.5%
   per-name cap), `Context.history(symbol)`, `Strategy.respects_regime`; EFA / AGG / IEF in the ETF universe; parity
   replay for the rotator with **0 differences** over 8 years (it found and fixed a live "insufficient cash" rejection
-  at 100% weight). Branch **`feat/dual-momentum`**, not merged into `main`, not pushed.
+  at 100% weight). Merged into `main` 2026-09-19; not pushed.
 - **Found while building, not fixed (needs a decision):** live, the circuit breaker blocks **every** bot's new entries
   while the regime is risk-off (`risk/circuit_breaker.py`), but the backtester only passes the flag in `Context` and
   no daily bot except `anomaly_scanner` reads it; the parity replay neutralises the breaker. So the official
@@ -77,7 +77,7 @@ Each agent works on its own branch and a private DB copy; merge each branch into
    decisions (item 4), which are now the most direct way to improve results: the honest summary is that nothing we
    have tested beats SPY, so the realistic goal is a lower-drawdown book, or simply holding SPY / 60-40;
    (c) optional: a 20-year GEM run (EFA and AGG exist from 2003) to see whether the rule works across 2008, as a
-   fairness check, not as a reason to fund it; (d) merge `feat/dual-momentum` into `main`.
+   fairness check, not as a reason to fund it.
 1. ~~Analyst rating changes, TipRanks-style~~: done 2026-09-13, no edge ([analyst-ratings.md](analyst-ratings.md)).
    Priced on the rating day; star firms don't persist. Weak lead: small target raises (< 10%) as an entry veto.
 2. ~~Insider cluster buying (SEC Form 4)~~: done 2026-09-13, no reliable edge ([insider-buying.md](insider-buying.md)).
@@ -100,7 +100,7 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- Push the local commits to GitHub? Merge `feat/dual-momentum` into `main`?
+- Push the local commits to GitHub?
 - Build Approach B (risk-parity rotator) anyway as a low-drawdown sleeve? Recommendation: no.
 - Risk-off entry block: model it in the backtester, or remove it live?
 - Phase 1: adopt the proposed allocations (item 4 / roadmap), intraday bots, earnings_gap and ttm_squeeze to 0%,
