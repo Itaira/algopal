@@ -1,8 +1,25 @@
-# Next steps (session handoff, updated 2026-09-19, night)
+# Next steps (session handoff, updated 2026-09-20, early morning)
 
 Read this first in a new session. It says where the work stopped, what is decided, and what to do next.
 Details live in the linked docs; the checklist of record is [profitability-roadmap.md](profitability-roadmap.md)
 (also shown on the dashboard's Roadmap page).
+
+## State on 2026-09-20 (early morning): trend core live, −30% limit
+
+- **User's limit: the largest drawdown they will sit through is −30%.** They asked for all ways of cutting drawdown
+  and raising return to be researched and the best chosen without further questions.
+- **Chosen and live (paper): `trend_core` at 80%**: SPY while more than 3% above its 200-day average, until more than
+  3% below, else T-bills; unlevered; no trail; crash stop 25%. Engine, 1994 → 2026: **10.2% a year, Sharpe 0.64, worst
+  drawdown −22.8%** (SPY 10.8%, 0.51, −55.1%; the old timed core 5.7%, 0.37, −27%). Plateau across 150–250 days × 3–6%
+  bands, works in both halves, parity 0 differences over 30 years. Write-up: [drawdown-study.md](drawdown-study.md).
+- **Stock bots kept small at 20%** (xs 9 / donchian 5 / rsi2 4 / candle 2); regime_etf 0%, overrides reset.
+- **Breaker aligned with the limit** (custom profile): halve −20%, halt −25%, flatten −30%.
+- **Bug fixed:** a bot past its own −10% drawdown used to be paused and stopped managing its positions; it now only
+  stops buying. `trend_core` has no per-bot limit (its rule is the exit).
+- **Expect on Monday 2026-09-21:** the trend is on (SPY +6.9% above its average), so the core buys SPY with ~80% of equity.
+- Rejected with evidence: leverage (1.25× already −29%), volatility targeting, account drawdown control, bonds in
+  risk-off, multi-asset trend, a Nasdaq core, monthly-checked rules (−35% in 2020).
+- Everything is merged into `main`; **not pushed** since the last push.
 
 ## State on 2026-09-19 (late night): the 40% goal, and a correction to the timed core
 
@@ -140,25 +157,21 @@ Each agent works on its own branch and a private DB copy; merge each branch into
 
 ## Open questions for the user
 
-- **Fix the live core's settings?** Remove the chandelier trail and widen the stop to a crash breaker (keep the
-  200-day SMA + momentum regime). 32-year evidence: Sharpe 0.37 → ~0.5, return 5.7% → ~8% a year, same drawdown.
-- **Timed core or plain SPY core?** Timing does not raise return (8% vs 10.9%); it halves the drawdown (−24% vs −55%).
-  For a return goal, plain SPY earns more, but a −55% drawdown trips the live breaker (halt −15%, flatten −20%).
-- **How to pursue 40%:** proposal is a small, explicitly speculative sleeve (about 10% of the account, −80% accepted
-  up front) with the other 90% in what the long data supports. Position size is the only control that works against
-  gaps. What goes in the sleeve is open (3× fund timed on its index is the tested candidate: 16% a year, −61%).
-- Merge `feat/leverage-study` into `main` and push?
-- Build Approach B (risk-parity rotator) as a low-drawdown sleeve? Recommendation: no.
+- Push `main` to GitHub?
+- Stage 2 of [goal-40-plan.md](goal-40-plan.md) (small and mid caps, concentrated momentum) needs price history that
+  includes delisted stocks; free sources are poor. Is a paid data source acceptable (roughly $30–100 a month), or
+  should the test be done on free data with the survivorship caveat stated?
 
 ## What to do next (no decision needed)
 
-1. Check the paper account after 2026-10-01: did the core buy SPY with ~60% of equity, with a stop 2× ATR below?
-2. Re-run the official results table in strategies.md (stale: predates the risk-off block and the 2× stop), with the
-   engine stopped or on a database copy.
-3. Model the live breaker (size-halving at −10%, halt at −15%) and margin interest in the backtester, so a leverage
-   test is possible when the time comes.
-4. Housekeeping: copy the 3.1 M intraday bars from the old agent worktree into the main DB (engine stopped), remove
-   the leftover worktrees; backfill 8-year history, EFA / AGG / IEF and ^IRX into the main DB.
+1. Monday 2026-09-21: check that the core bought SPY with ~80% of equity and a stop 25% below the fill.
+2. Re-run the official results table in strategies.md (stale) with the engine stopped or on a database copy.
+3. Put the live breaker (halve / halt / flatten) into the backtester and the Book, then re-run the 80/20 book on full
+   history as one account.
+4. Stage 2 groundwork: a small/mid-cap universe with a liquidity floor and 0.2–0.5% costs; start with concentrated
+   momentum. Sleeve capped at about a third of the account.
+5. Housekeeping: copy the intraday bars from the old agent worktree into the main DB (engine stopped), remove leftover
+   worktrees; backfill long history and ^IRX into the main DB.
 
 ## Working notes (gotchas)
 

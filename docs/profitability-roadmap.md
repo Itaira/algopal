@@ -76,6 +76,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   **32-year check the same day ([leverage-study.md](leverage-study.md)):** as deployed the core earns 5.7% a year
   (Sharpe 0.37) on SPY since 1994 vs 10.9% (0.51) held; dropping the trail and the tight stop gives ~8% at 0.5 with
   a −24% drawdown. Leverage on it is off the table. Proposed: remove the trail and widen the stop (awaiting the user).
+  **Resolved the same night ([drawdown-study.md](drawdown-study.md)):** the user set a −30% drawdown limit and asked for
+  the best approach to be chosen. `trend_core` (200-day average with a 3% band, unlevered) replaces the timed core:
+  10.2% a year, Sharpe 0.64, −22.8% since 1994 (SPY 10.8%, 0.51, −55%), robust across settings and both halves,
+  parity 0 differences. Live at 80%, stock bots 20%, breaker −20/−25/−30%.
 
 ## Phase 2 — Data and execution realism
 

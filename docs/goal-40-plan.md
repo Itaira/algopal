@@ -37,6 +37,11 @@ Each stage has a target, a test, and a gate. **No stage starts before the previo
 means the stage is dropped and written up, not tuned until it passes. Every test: full available history, out of
 sample, SPY on the same dates, return reported next to worst loss, then 60–90 days on paper.
 
+**Status 2026-09-19: the user's limit is −30%. Stages 0 and 1 are done in one step** by `trend_core`
+([drawdown-study.md](drawdown-study.md)): 10.2% a year since 1994 with a −22.8% worst drawdown, live at 80% of the paper
+account, breaker set to −20% / −25% / −30%. What remains of Stage 0 is the gate (60 days of paper behaviour) and the
+housekeeping. Stage 2 is next, as a sleeve of at most about a third of the account so the whole stays inside −30%.
+
 ### Stage 0 — A sound base (now → October). Target: ~8–10% a year, drawdown ≤ −25%
 - Fix the live core: trail off, stop widened to a crash breaker (32-year Sharpe 0.37 → ~0.5). *Awaiting the user.*
 - Re-run the official results table (risk-off block, new stop); model the live breaker in the backtester.
@@ -82,7 +87,7 @@ sample, SPY on the same dates, return reported next to worst loss, then 60–90 
 
 40% is the direction the plan climbs toward. The plan does not promise it, and no stage is allowed to pretend.
 
-## The one decision the plan needs from the user
+## The one decision the plan needs from the user (answered 2026-09-19: −30%)
 
 **The largest account drawdown you would sit through without switching the system off.** Everything above Stage 1
 depends on it: with a −20% limit the ceiling is about 10–12% a year; −35% opens Stage 2; Stage 3 needs −50%.

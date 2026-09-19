@@ -16,6 +16,7 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 0% (Phase 1) | §6 |
 | candle_confluence | Candlestick Confluence | daily | weak | 8% | §4 |
 | anomaly_scanner | Anomaly Scanner (anomaly detection), research only | daily | weak | 0% | [anomaly-scanner.md](anomaly-scanner.md) |
+| trend_core | **Trend Core** (SPY above its 200-day average with a 3% band, else T-bills); the live core at 80% | daily | strong | 0% (80% live) | [drawdown-study.md](drawdown-study.md) |
 | core_holding | Core Holding (buy and hold SPY or 60/40 with idle capital), off | daily | strong | 0% | [portfolio-book.md](portfolio-book.md) |
 | dual_momentum | Dual Momentum Rotator (GEM: SPY / EFA, else AGG, else cash), failed its gate | daily | strong (literature), none (our test) | 0% | [dual-momentum.md](dual-momentum.md) |
 
@@ -24,6 +25,9 @@ headlines in three days, or sentiment ≤ −0.5, is vetoed for new longs (when 
 and a ±25% sizing tilt follows the score.
 
 ## The combined book (2026-09-19)
+
+**Superseded the same night: the live core is now `trend_core` at 80% with the stock bots at 20%
+([drawdown-study.md](drawdown-study.md)); regime_etf is at 0%.** What follows is the path that led there.
 
 Phase 1 allocations are the code defaults (table above; the 6 intraday bots are at 0% too) and regime_etf's stop is
 2× ATR. **Live since 2026-09-19 the paper account runs the timed core:** regime_etf 60% on SPY with

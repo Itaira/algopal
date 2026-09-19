@@ -3,6 +3,8 @@
 Built and run 2026-09-19. Index: [main.md](main.md). Bots: [strategies.md](strategies.md). Roadmap:
 [profitability-roadmap.md](profitability-roadmap.md).
 
+> **Superseded live: the core is now `trend_core` ([drawdown-study.md](drawdown-study.md)); regime_etf is at 0%.**
+>
 > **Correction, 2026-09-19 (later the same day): read [leverage-study.md](leverage-study.md) first.** On SPY's full
 > history (1994–2026) the timed core as deployed earns 5.7% a year at Sharpe 0.37, against 10.9% and 0.51 for holding
 > SPY. The 8-year window below flattered it, the 2× ATR stop and the 4× ATR trail cost about 2–3 points a year, and the
