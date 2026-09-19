@@ -14,6 +14,19 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 > ($59.99 a month; delisted from ~2000, no index membership). Details: [data-sources.md](data-sources.md#survivorship-free-data-for-small-caps-decision-pending).
 > **Rule by: the first Stage 2 result that looks worth funding, or 2026-10-15, whichever comes first.**
 
+## State on 2026-09-20 (morning): Stage 2 first look done on free data
+
+- Write-up: [smallcap-momentum.md](smallcap-momentum.md). Today's S&P 600 / 400 / 500 members, 26 years, monthly top-N
+  12-1 momentum, 0.3% costs. **No small-cap advantage** (top 50 11.9% vs bottom 50 11.1%). Today's S&P 500 list gives
+  top-5 momentum 33% a year: hindsight (the list contains every eventual winner). On the combined S&P 1500 list top-20
+  earns 22.6% a year but **9.9% in 2001–2013, below the universe's 12.2%**; all the edge is in 2014–2026, where the
+  list's hindsight is strongest. Drawdowns −65% to −80%, −47% to −52% with the market filter. Measured bias of the
+  free lists: about 2.5–3.5 points a year before any strategy.
+- **No allocation proposed; nothing on free data may be funded.** The paid-data ruling (box above) now decides whether
+  Stage 2 continues: one clean run answers whether concentrated momentum after 2014 is real. If yes: a sleeve of
+  about a quarter of the account. If no: Stage 2 closes, move to Stage 4 ideas.
+- Live account unchanged: trend_core 80%, stock bots 20%.
+
 ## State on 2026-09-20 (early morning): trend core live, −30% limit
 
 - **User's limit: the largest drawdown they will sit through is −30%.** They asked for all ways of cutting drawdown

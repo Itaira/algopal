@@ -56,6 +56,12 @@ housekeeping. Stage 2 is next, as a sleeve of at most about a third of the accou
 > **Decision pending (rule by 2026-10-15):** paid survivorship-free data. Stage 2 runs on free data until then, and no
 > free-data result may be funded. See [next-steps.md](next-steps.md) and [data-sources.md](data-sources.md).
 
+**Stage 2 first look, 2026-09-20 ([smallcap-momentum.md](smallcap-momentum.md)), free data:** the small-cap advantage is
+not there (no momentum spread in the S&P 600 + 400). Concentrated momentum across all sizes shows 18–23% a year, but
+only after 2014 and on member lists full of hindsight, with −47% to −80% drawdowns. Stage 2 narrows to one question
+that needs paid data: is top 10–20 momentum with the market filter real after 2014? If yes, a sleeve of about a
+quarter of the account; if no, Stage 2 closes.
+
 ### Stage 2 — Use the small-account advantage. Target: 15–25%, drawdown −35% to −50%
 - Move the stock bots' universe from the S&P 500 to **small and mid caps** (S&P 600 / Russell 2000 members with a
   liquidity floor), where momentum, post-earnings drift and insider buying are documented to be several times

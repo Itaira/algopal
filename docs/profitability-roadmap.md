@@ -104,6 +104,10 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
   small-account advantage: every earlier "no edge" result was on S&P 500 large caps. Started 2026-09-20 on free data.
   Gate: out-of-sample Sharpe ≥ 0.8 after 0.2–0.5% costs on survivorship-free data, two samples, both halves; sleeve
   capped at about a third of the account (user's drawdown limit −30%).
+  **First look on free data, 2026-09-20 ([smallcap-momentum.md](smallcap-momentum.md)):** no momentum spread in small and
+  mid caps (top 50 11.9% vs bottom 50 11.1%); on today's S&P 1500 members top-20 momentum earns 22.6% a year but only
+  9.9% in 2001–2013 (universe 12.2%), and the 2014–2026 strength cannot be separated from hindsight in the member
+  list; drawdowns −47% to −80%. Gate not met and not testable on this data. Open: one clean run on paid data.
 
 - [ ] **Multi-asset trend following** (SPY, international, bonds, gold, commodities ETFs): decades of evidence
   and low correlation to the stock bots. Highest expected value of any new bot. **Designed 2026-09-19** as

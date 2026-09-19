@@ -16,8 +16,8 @@ tested on S&P 500 large caps has an edge (anomaly signal, ML ranker, grid bot, i
 intraday bots, dual momentum); the stock-bot book's result depends on the position-slot lottery
 ([portfolio-book.md](portfolio-book.md)); leverage on index timing never approaches 40% and brings −52% to −100%
 drawdowns ([leverage-study.md](leverage-study.md)). Backtests match the live agent trade for trade, all bots can be
-run as one account, and the live risk-off block is modelled. **Now:** Stage 2, small and mid caps with concentrated
-momentum, started on free data. **Decision needed soon (by 2026-10-15): paid survivorship-free data**
+run as one account, and the live risk-off block is modelled. **Now:** Stage 2's first look on free data is done ([smallcap-momentum.md](smallcap-momentum.md)): no small-cap
+advantage, and concentrated momentum's large numbers cannot be separated from hindsight in the member lists. **Decision needed soon (by 2026-10-15): paid survivorship-free data**
 ([data-sources.md](data-sources.md#survivorship-free-data-for-small-caps-decision-pending)). Interactive Brokers stays
 gated behind two explicit flags. **Where to pick up: [next-steps.md](next-steps.md).**
 
@@ -53,6 +53,7 @@ flags. **Where to pick up: [next-steps.md](next-steps.md).**
 | [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
+| [smallcap-momentum.md](smallcap-momentum.md) | Stage 2 first look on **free, biased data**: concentrated momentum in small, mid, large and all-size universes (result: no small-cap advantage; the big numbers are hindsight in today's member lists; fails the both-halves test; drawdowns −47% to −86%; needs survivorship-free data to settle) |
 | [drawdown-study.md](drawdown-study.md) | **The live core and why:** every drawdown-cutting technique tested on 1994–2026 under the user's −30% limit; winner `trend_core` (200-day average, 3% band, unlevered: 10.2% a year, Sharpe 0.64, −22.8% vs SPY 10.8%, 0.51, −55%); leverage vs the limit; the per-bot drawdown guard fix; live settings |
 | [goal-40-plan.md](goal-40-plan.md) | **The 40%-a-year goal:** the arithmetic (market × exposure + edge), what each return level costs in drawdown, and the staged plan with gates (sound base → full investment → small-cap concentrated momentum → speculative sleeve → edge hunting) |
 | [leverage-study.md](leverage-study.md) | The 40%-a-year goal tested: timed core on 32 years of SPY (5.7% vs 10.9% buy-and-hold; the trail and stop are the main cost), 2× / 3× real and synthetic leveraged ETFs, timed and held (result: nothing near 40% without −60% to −100% drawdowns; stops do not cap gap losses) |
