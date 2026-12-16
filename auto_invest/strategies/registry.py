@@ -30,9 +30,7 @@ def _load_all():
     for mod in ("regime_etf", "xs_momentum", "dual_momentum", "core_holding", "trend_core", "rsi2_reversion", "donchian_breakout", "ttm_squeeze",
                 "candle_confluence", "orb_stocks_in_play", "earnings_gap",
                 # v2 fast intraday (1-minute) strategies
-                "orb_v2", "noise_band_momentum", "last30_momentum", "gap_fill", "vwap_pullback", "intraday_reversal",
-                # research: anomaly detection on price history
-                "anomaly_scanner"):
+                "orb_v2", "noise_band_momentum", "last30_momentum", "gap_fill", "vwap_pullback", "intraday_reversal"):
         try:
             importlib.import_module(f"auto_invest.strategies.{mod}")
         except ModuleNotFoundError as e:

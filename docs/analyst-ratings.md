@@ -29,7 +29,7 @@ has no correlation with its next year's score. Nothing to build.
   history (checked: AAPL 2012-09-12 → $669.79).
 - Daily bars: the platform's yfinance cache, backfilled to 2011-09 for all 500 stocks and SPY.
 
-## Method (same as `research/event_study.py`)
+## Method (same as the earlier event study)
 
 - **Entry = the open of the first trading day after the rating date.** A pre-market note on day D is entered at the
   D+1 open (a day late, on purpose). Excess return `x_h` = close h trading days later ÷ entry open − 1, minus SPY over

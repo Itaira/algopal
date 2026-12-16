@@ -1,10 +1,12 @@
 # KINETIC Bots — project index
 
+> The anomaly-detection work (a bot watchdog and an anomaly scanner) is kept in the private working repository and is not part of this public copy.
+
 Product name shown in the dashboard; the repository, Python package (`auto_invest`) and paths keep the
 original `auto-invest` name.
 
 An agentic paper-trading platform for US stocks. A manager agent orchestrates scanner, research,
-forecast, watchdog and fifteen strategy agents (eight swing, six fast intraday, one research-only) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
+forecast and fourteen strategy agents (eight swing, six fast intraday) 24/7; every entry carries a stop-loss, a portfolio circuit breaker
 enforces daily-loss and drawdown limits, and a web dashboard shows state and controls risk.
 
 **Status (2026-09-20).** Paper trading is live (SimBroker, $100,000). **Goal set by the user: 40% a year, largest
@@ -25,8 +27,7 @@ gated behind two explicit flags. **Where to pick up: [next-steps.md](next-steps.
 
 **Status (2026-09-13):** v1 swing layer and v2 fast intraday layer built and backtested; dashboard "Studio"
 retouch (square edges, varied identity colours) with the KINETIC Bots brand, plain-English rulebooks, candle
-charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). anomaly detection runs as
-the bot behavior watchdog. Research on 2026-09-13 (anomaly scanner, freqtrade ideas, LightGBM, grid bot, SEC insider
+charts, editable parameters and an out-of-sample optimizer (Sharpe or Calmar). Research on 2026-09-13 (freqtrade ideas, LightGBM, grid bot, SEC insider
 cluster buying, analyst rating changes) found no new edge; backtests now use a representative sample, full history and the live 2-year window, pay T-bill interest on cash,
 show SPY and 60/40 on the same dates, match the live agent trade for trade, and run ~25× faster. Two years of 5-minute bars from Massive showed none of the
 six intraday bots has an edge after costs. Runs locally on paper
@@ -49,8 +50,6 @@ flags. **Where to pick up: [next-steps.md](next-steps.md).**
 | [research.md](research.md) | Evidence review behind the swing strategies and risk rules (with sources) |
 | [research-intraday.md](research-intraday.md) | Evidence review for the fast intraday layer: candles, VWAP, ORB, time-of-day, exits, costs |
 | [profitability-roadmap.md](profitability-roadmap.md) | Checklist to make the bots profitable: trustworthy measurement, stop losses, realism, new edges, validation, paper proof |
-| [anomaly-watchdog.md](anomaly-watchdog.md) | Behavior watchdog: anomaly detection ported to the bots, mapping, adaptations, calibration |
-| [anomaly-scanner.md](anomaly-scanner.md) | anomaly detection on stock prices: scanner bot, entry veto, event study and backtests (result: predicts move size, not direction) |
 | [github-research.md](github-research.md) | freqtrade, grid-bot and other GitHub ideas: protections, bias checks, ML (LightGBM), grid bot, Calmar; what survived testing |
 | [../research/README.md](../research/README.md) | Reproducible research scripts (event studies, ML, grid) |
 | [smallcap-momentum.md](smallcap-momentum.md) | Stage 2 first look on **free, biased data**: concentrated momentum in small, mid, large and all-size universes (result: no small-cap advantage; the big numbers are hindsight in today's member lists; fails the both-halves test; drawdowns −47% to −86%; needs survivorship-free data to settle) |
@@ -99,7 +98,7 @@ uv run pytest -q
 
 ```
 auto_invest/   config, store (SQLite), data (yfinance/fake, indicators, patterns, universe), risk, broker,
-               strategies (+ param_meta, explain), backtest (+ optimize), anomaly (anomaly detection port + watchdog), forecast, sentiment, agents, api,
+               strategies (+ param_meta, explain), backtest (+ optimize), forecast, sentiment, agents, api,
                dashboard (built output), app.py
 web/           React + TypeScript source of the dashboard (Vite); npm run build -> auto_invest/dashboard
 tests/         pytest suite (unit + integration with FakeProvider/SimBroker)

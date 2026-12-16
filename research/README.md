@@ -1,15 +1,12 @@
 # Research scripts (2026-09-13)
 
-Standalone studies behind [docs/anomaly-scanner.md](../docs/anomaly-scanner.md),
-[docs/github-research.md](../docs/github-research.md), [docs/insider-buying.md](../docs/insider-buying.md) and
+Standalone studies behind [docs/github-research.md](../docs/github-research.md), [docs/insider-buying.md](../docs/insider-buying.md) and
 [docs/analyst-ratings.md](../docs/analyst-ratings.md). They read bars through the normal cached provider and write
 their outputs to the path given on the command line. ML scripts need the research dependency group
 (`uv run --group research ...`: scikit-learn, LightGBM).
 
 | Script | Question | Run |
 |---|---|---|
-| event_study.py → analyze.py, analyze2.py | Does the anomaly detection anomaly score predict forward returns or volatility? | `uv run python research/event_study.py 8 out.pkl`, then `uv run python research/analyze.py out.pkl` |
-| prerally.py | Do windows that resemble past pre-rally windows rally? | `uv run python research/prerally.py out.pkl` (needs event_study output) |
 | ml_study.py | Gradient boosting (FreqAI style) ranking vs momentum and reversal baselines | `uv run --group research python research/ml_study.py prefix` |
 | ml_prep.py → ml_study2.py | Tuned LightGBM, rank and "big rise" targets, sector and market features | `... research/ml_prep.py D.pkl`, then `... research/ml_study2.py D.pkl` |
 | ml_bigrise.py → ml_diag.py | Is the "big rise" model just picking volatile stocks? | `... research/ml_bigrise.py D.pkl P.pkl`, then `... research/ml_diag.py P.pkl` |

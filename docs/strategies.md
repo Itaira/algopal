@@ -15,7 +15,6 @@ capital allocation is the share of equity the agent may deploy; the dashboard ca
 | earnings_gap | Earnings Gap-and-Go | daily | moderate | 0% (Phase 1) | §7 |
 | ttm_squeeze | TTM Squeeze Volatility Breakout | daily | weak | 0% (Phase 1) | §6 |
 | candle_confluence | Candlestick Confluence | daily | weak | 8% | §4 |
-| anomaly_scanner | Anomaly Scanner (anomaly detection), research only | daily | weak | 0% | [anomaly-scanner.md](anomaly-scanner.md) |
 | trend_core | **Trend Core** (SPY above its 200-day average with a 3% band, else T-bills); the live core at 80% | daily | strong | 0% (80% live) | [drawdown-study.md](drawdown-study.md) |
 | core_holding | Core Holding (buy and hold SPY or 60/40 with idle capital), off | daily | strong | 0% | [portfolio-book.md](portfolio-book.md) |
 | dual_momentum | Dual Momentum Rotator (GEM: SPY / EFA, else AGG, else cash), failed its gate | daily | strong (literature), none (our test) | 0% | [dual-momentum.md](dual-momentum.md) |
@@ -82,10 +81,6 @@ after two negative histogram bars.
 pattern low, target 2R, breakeven after +1R, RSI(2) > 70 exit, 10-bar time stop. Inside-bar breakout
 variant above EMA(200) with chandelier trail. Patterns never trade without the context filters.
 
-**anomaly_scanner** — anomaly detection anomaly score of each stock's last 5 daily candles against its own prior year.
-Breakout mode: anomaly ≥ 0.6 on a strong up day with ≥ 1.5× volume above the 50-day average; dip mode: anomaly ≥ 0.6
-on a sharp down day above the 200-day average. Tested against control groups and SPY; it predicts the size of the
-next move, not its direction, so it holds 0% ([anomaly-scanner.md](anomaly-scanner.md)).
 
 **orb_stocks_in_play** — at 9:35 ET rank the watchlist by opening-range relative volume (vs the prior 14
 sessions), keep the top 20 with RVOL ≥ 1, price ≥ $5, daily ATR ≥ 1% of price, opening candle green and
@@ -345,7 +340,6 @@ cash, which now earns interest ("of which cash interest"). SPY and 60/40 are mea
 | earnings_gap | 41 | 24% | 0.61 | -0.33 | -0.56 | -0.01 | -1.5% | +15.0% | +19.4% | -67.6% | -28.5% | 1.86 | -2.7% | 2/0 |
 | ttm_squeeze | 255 | 36% | 1.55 | 0.19 | 0.61 | 0.07 | -6.5% | +40.3% | +15.7% | -42.3% | -3.2% | 1.09 | -2.6% | 2/0 |
 | candle_confluence | 883 | 36% | 1.23 | 0.16 | 0.48 | 0.33 | -8.6% | +44.5% | +10.3% | -38.1% | +1.0% | 0.89 | -4.6% | 2/0 |
-| anomaly_scanner (6 years; SPY +144%) | 341 | 41% | 1.14 | 0.08 | 0.11 | n/a | -5.7% | +23.7% | +14.5% | -120.3% | -47.3% | 0.64 (SPY 0.66) | -3.7% | 3/0 |
 
 Reading it against the market:
 

@@ -61,9 +61,7 @@ uv run python -m auto_invest.backtest run --strategy all --years 5          # ev
 uv run python -m auto_invest.backtest run --strategy rsi2_reversion --symbols SPY,QQQ,AAPL
 uv run python -m auto_invest.backtest run --strategy orb_v2 --interval 1m      # 7 days of 1-min bars
 uv run python -m auto_invest.backtest run --strategy noise_band_momentum --interval 5m   # 59 days of 5-min bars
-uv run python -m auto_invest.backtest run --strategy anomaly_scanner --years 6 --tag dip --params "mode=dip"
 uv run python -m auto_invest.backtest run --strategy rsi2_reversion --protections lowprofit --tag lp   # freqtrade-style protections
-uv run python -m auto_invest.backtest run --strategy donchian_breakout --anomaly-veto 0.6 --tag veto   # skip abnormal stocks
 uv run python -m auto_invest.backtest bias                                   # look-ahead and warm-up bias checks
 ```
 

@@ -102,7 +102,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
   at 100% weight). Merged into `main` 2026-09-19; not pushed.
 - **Found while building (fixed later the same day, see above):** live, the circuit breaker blocks **every** bot's new entries
   while the regime is risk-off (`risk/circuit_breaker.py`), but the backtester only passes the flag in `Context` and
-  no daily bot except `anomaly_scanner` reads it; the parity replay neutralises the breaker. So the official
+  no daily bot reads it; the parity replay neutralises the breaker. So the official
   backtests of xs_momentum, rsi2, donchian etc. take entries in risk-off periods that live trading would refuse.
   Either model the block in the engine (and re-run the table) or drop it live.
 - The main database still has no EFA / AGG / IEF / ^IRX daily bars (the study ran on a copy because the engine was
@@ -119,8 +119,7 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 - **Git**: `main` is well ahead of `origin/main` (git@github.com:Itaira/algopal.git). **Not pushed**; push
   only when the user asks. The push will include `auto_invest/data/`, which was never on GitHub before (a
   `.gitignore` rule hid it; fixed).
-- **Bots**: 15 strategies (8 daily, 6 intraday, plus the research-only anomaly scanner at 0%) and the behavior
-  watchdog. Allocations still sum to 123% (roadmap Phase 1, not changed).
+- **Bots**: 14 strategies (8 daily, 6 intraday). Allocations still sum to 123% (roadmap Phase 1, not changed).
 - **Keys** in `.env` (git-ignored, never print or commit): `ANTHROPIC_API_KEY`, `MASSIVE_API_KEY` (free plan).
 - **Official backtests** re-run on 2026-09-13 after Phase 0 (cash interest, SPY and 60/40 on the same dates,
   parity fixes): table in [strategies.md](strategies.md). No daily bot beats SPY's return (+82.6% over 5 years).
@@ -131,8 +130,6 @@ Details live in the linked docs; the checklist of record is [profitability-roadm
 
 | Work | Outcome | Doc |
 |---|---|---|
-| anomaly detection bot behavior watchdog | Live; alerts at 0.75, pauses at 0.9; 0 false alarms on held-out history | [anomaly-watchdog.md](anomaly-watchdog.md) |
-| anomaly detection anomaly scanner, pre-rally matching, entry veto | No edge: anomaly predicts move size, not direction. Scanner 0%, veto off | [anomaly-scanner.md](anomaly-scanner.md) |
 | Freqtrade ideas: protections, bias check, Calmar objective | Protections off (mostly hurt); bias check and Calmar kept; window parity fix | [github-research.md](github-research.md) |
 | ML ranker (scikit-learn, tuned LightGBM) and ETF grid bot | No edge vs momentum / buy-and-hold; not built | [github-research.md](github-research.md) |
 | Massive (ex-Polygon) API | Free plan: same prices as yfinance; value = 2 years of intraday bars | [data-sources.md](data-sources.md) |

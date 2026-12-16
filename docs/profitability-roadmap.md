@@ -160,29 +160,6 @@ drawdown better than SPY buy-and-hold, and 3 months of paper results inside the 
 - [ ] **Alerts** on breaker trips, agent errors and fills (email or Telegram).
 - [ ] **Monthly review** of each bot against its expected range; rebalance capital by evidence.
 
-## Phase 6 — Anomaly detection (ported from an anomaly detector 2.11)
+## Phase 6 — Anomaly detection
 
-Watch the bots, the data and the market for behaviour that does not look normal. Method and results:
-[anomaly-watchdog.md](anomaly-watchdog.md).
-
-- [x] **Bot behavior watchdog.** anomaly detection port in `auto_invest/anomaly/`: each bot's normal days (intraday) or weeks
-  (swing) learned from its backtest, the current period scored every 15 minutes, alert at 0.75, automatic pause at 0.9,
-  shown on the Overview and each bot's Log section. Zero false alarms on held-out history for all 14 bots.
-- [x] **Anomaly scanner (stock prices).** Tested whether unusual candle patterns predict rises: event study on 160
-  stocks, walk-forward pre-rally pattern matching, and four backtests against control groups. Result: anomaly predicts
-  bigger moves, not direction; nothing beat SPY. Bot kept at 0% for reproducibility. See
-  [anomaly-scanner.md](anomaly-scanner.md).
-- [x] **Anomaly veto for other bots.** Skipping entries in abnormal stocks, backtested on all 7 daily bots: see
-  [anomaly-scanner.md](anomaly-scanner.md). Not enabled.
-- [ ] **Live-vs-backtest drift.** As paper trades accumulate, flag bots whose sessions keep landing in the watch band
-  and feed the Phase 5 kill rule.
-- [ ] **Full-history baseline.** Stored backtests keep only the last 300 trades; keep all of them, and add clean live
-  sessions to the baseline over time with the anomaly detector's FIFO window.
-- [ ] **Abnormal-market-day filter.** A symbol's trading day as a session of 5-minute bar tokens (direction, range vs
-  ATR, volume vs normal); mean-reversion bots stand aside on anomalous days, breakout bots prefer them. Prove it with
-  a backtest before it gates any trade.
-- [ ] **Data-quality guard.** Score each day's bars for gaps, zero volume and stale prices; block trading on bad data.
-- [ ] **Time decay and smooth scores.** Weight recent sessions more and replace the all-or-nothing per-category
-  probability with a continuous score, so risk ranks unusual days better.
-
-Real money only after Phase 5 passes, and only with explicit instruction (IBKR live gates stay closed).
+The anomaly-detection work (a bot watchdog and an anomaly scanner) is kept in the private working repository and is not part of this public copy.

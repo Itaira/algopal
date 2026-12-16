@@ -15,7 +15,7 @@ from test_parity import synth
 
 DAILY = [("regime_etf", {}), ("xs_momentum", {"top_n": 6}), ("rsi2_reversion", {}), ("donchian_breakout", {}),
          ("earnings_gap", {"min_gap": 0.03, "vol_mult": 2.0, "close_range_frac": 0.4}), ("ttm_squeeze", {}),
-         ("candle_confluence", {"min_pattern_score": 0.3}), ("anomaly_scanner", {})]
+         ("candle_confluence", {"min_pattern_score": 0.3})]
 
 
 @pytest.fixture(scope="module")

@@ -10,7 +10,7 @@ export const useAgentExplain = () => useApi<Record<string, AgentExplain>>("/expl
 
 export const useStats = () => useApi<Record<string, StrategyStats>>("/stats", { refetchInterval: 15_000 });
 
-export const SUPPORT_AGENTS = ["manager", "watchdog", "scanner", "research", "forecast", "stream", "intraday_scanner"];
+export const SUPPORT_AGENTS = ["manager", "scanner", "research", "forecast", "stream", "intraday_scanner"];
 
 export function agentLabel(name: string, strategies?: { key: string; name: string }[]): string {
   return strategies?.find((s) => s.key === name)?.name ?? AGENT_LABEL[name] ?? name;

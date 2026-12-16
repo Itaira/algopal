@@ -20,7 +20,6 @@ from .base import BaseAgent
 from .forecast import ForecastAgent
 from .intraday_scanner import IntradayScanner
 from .stream_agent import StreamAgent
-from .watchdog_agent import WatchdogAgent
 from .market_hours import is_market_open, market_clock
 from .research import ResearchAgent
 from .scanner import ScannerAgent
@@ -81,7 +80,6 @@ class Orchestrator:
         self.stream_agent = StreamAgent(self, interval_s=float(settings.fast_tick_seconds))
         self.intraday_scanner = IntradayScanner(self)
         self.strategy_agents: dict[str, StrategyAgent] = {k: StrategyAgent(s, self) for k, s in self.strategies.items()}
-        self.watchdog = WatchdogAgent(self, interval_s=float(settings.watchdog_interval_s))
         wl = repo.get_setting("intraday_watchlist") or {}
         self.stream.subscribe(wl.get("symbols", []) + ["SPY", "QQQ"])
         for a in self.agents:
@@ -137,7 +135,7 @@ class Orchestrator:
     @property
     def agents(self) -> list[BaseAgent]:
         return [self.manager, self.scanner, self.research, self.forecast, self.stream_agent, self.intraday_scanner,
-                self.watchdog, *self.strategy_agents.values()]
+                *self.strategy_agents.values()]
 
     async def start_all(self) -> None:
         await self.broker.connect()
@@ -305,7 +303,7 @@ class Orchestrator:
 
     def set_standby(self, on: bool) -> dict:
         """Pause or wake every agent at once. Separate from the kill switch and from per-bot pauses: waking the
-        engine never resumes a bot the user or the watchdog paused, and never lifts the kill switch."""
+        engine never resumes a bot the user paused, and never lifts the kill switch."""
         on = bool(on)
         open_positions = len(self.repo.open_positions())
         if on != self.standby:

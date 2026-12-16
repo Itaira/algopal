@@ -11,7 +11,7 @@ Data
   by hand in a browser can also be dropped into data/sec_insider/ (names like 2024q1_form345.zip).
 - Prices: the normal cached yfinance provider (daily, adjusted), SPY as benchmark.
 
-Method (same as research/event_study.py)
+Method (same as the earlier event study)
 - Qualifying purchase = Form 4 (amendments 4/A excluded), non-derivative, transaction code P, acquired (A),
   by an officer or director (pure 10%-owner funds excluded in the main cut), filed within 30 days of the trade,
   not flagged as a 10b5-1 plan (submission flag or a footnote mentioning 10b5-1), at least $10k per filing,
@@ -321,7 +321,7 @@ def build_events(purch: pd.DataFrame) -> pd.DataFrame:
 
 # ----------------------------------------------------------------------------------------------- returns
 def returns_panel(bars: dict[str, pd.DataFrame], spy: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Per symbol: forward returns from next open to close +h, excess over SPY (as research/event_study.py)."""
+    """Per symbol: forward returns from next open to close +h, excess over SPY (as the earlier event study)."""
     out = {}
     spy = spy.copy()
     spy.index = spy.index.tz_localize(None).normalize() if spy.index.tz is not None else spy.index.normalize()

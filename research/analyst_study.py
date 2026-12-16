@@ -3,7 +3,7 @@
     uv run python research/analyst_fetch.py all        # once: caches ratings, splits, bars (polite, resumable)
     uv run python research/analyst_study.py OUTDIR     # offline: reads only the caches, writes OUTDIR/report.txt
 
-Method (same as research/event_study.py):
+Method (same as the earlier event study):
 - Rating date = the calendar date of Yahoo's GradeDate as recorded (UTC; no timezone shift, so a note stamped late
   in the US evening falls on the next date, never an earlier one). Entry = the open of the first trading day strictly
   AFTER the rating date, so a pre-market note is entered a day late (conservative) and nothing uses future data.

@@ -100,7 +100,6 @@ process, 2026-09-13: identical trades and equity for all 8 daily bots, 920 s →
 | Bot | Before | After |
 |---|---|---|
 | candle_confluence | 530 s | 4.4 s |
-| anomaly_scanner (anomaly detection scoring dominates) | 115 s | 19.6 s |
 | ttm_squeeze | 109 s | 2.3 s |
 | rsi2_reversion | 90 s | 2.9 s |
 | donchian_breakout | 62 s | 1.8 s |

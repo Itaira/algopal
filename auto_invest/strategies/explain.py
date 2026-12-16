@@ -140,21 +140,6 @@ STRATEGIES: dict[str, dict] = {
         edge="Prices under-react to earnings surprises and keep drifting for weeks.",
         fails_when="Broad market sell-offs overwhelm stock-specific news.",
         holding="Days to 4 weeks"),
-    "anomaly_scanner": dict(
-        summary="Learns each stock's normal day-to-day patterns with anomaly detection and buys when an "
-                "unusual stretch points up (breakout mode) or overshoots down in an uptrend (dip mode).",
-        buys_when=["The last {window_days} days look unusual for this stock: anomaly score at least {min_risk}",
-                   "Breakout mode: the latest day closes up, in the top quarter of its range, on at least {min_rvol} volume, above the {sma_trend}-day average",
-                   "Dip mode: the latest day closes down near its low while price is above the {sma_dip_trend}-day average",
-                   "the market regime is risk-on (breakout mode)"],
-        sells_when=["Breakout: chandelier trail {trail_atr} below the high", "or after {max_hold_bars}", "or the {stop_atr} stop",
-                    "Dip: close back above the {sma_exit}-day average", "or after {dip_hold_bars}", "or the {dip_stop_atr} stop"],
-        risk="Stops sized by ATR; no capital until its backtest beats its own control group (the same rules without the anomaly test).",
-        edge="Unusual volume and price action mark stocks where something is happening; stocks with abnormally high volume "
-             "have tended to drift up afterwards (high-volume return premium), and overreactions in uptrends tend to revert.",
-        fails_when="Unusual days go both ways; if the direction rule is wrong, the anomaly only adds noise. The backtest's "
-                   "control group shows whether it helps.",
-        holding="Days to 4 weeks"),
     "orb_v2": dict(
         summary="Each morning, buys the day's most active stocks when they break above their opening range, "
                 "and closes everything by the end of the day.",
@@ -249,15 +234,6 @@ AGENTS: dict[str, dict] = {
         does=["Every 5 seconds pulls the latest 1-minute bars for subscribed symbols",
               "Uses Interactive Brokers real-time bars when connected, otherwise yfinance polling"],
         produces="Live 1-minute bars"),
-    "watchdog": dict(
-        summary="Watches every bot for behaviour that does not look like itself, using anomaly detection ported from "
-                "an anomaly detector.",
-        does=["Learns each bot's normal days or weeks from its backtest: which actions it takes (entries, exit reasons, "
-              "wins and losses, holding time), in what order and how many",
-              "Every 15 minutes scores the current day (intraday bots) or week (swing bots) of paper trading against that "
-              "baseline", "Weights operational problems heavily: errors, rejected orders, oversized positions, automatic pauses",
-              "Logs an alert at risk 0.75 and pauses the bot at 0.9 (you resume it from the dashboard)"],
-        produces="A risk score from 0 to 1 per bot, the unusual events behind it and a false-alarm rate measured on held-out history"),
     "intraday_scanner": dict(
         summary="Picks today's 'stocks in play' for the intraday bots.",
         does=["Between 09:35 and 10:30 ET ranks stocks by opening relative volume, gap and news catalyst",
@@ -285,7 +261,6 @@ def overlays(key: str, p: dict) -> list[dict]:
                         sma(p.get("sma_trend", 200))],
         "candle_confluence": [sma(p.get("sma_short", 20)), sma(p.get("sma_trend", 200))],
         "earnings_gap": [sma(50)],
-        "anomaly_scanner": [sma(p.get("sma_trend", 50)), sma(p.get("sma_dip_trend", 200))],
     }
     if key in out:
         return out[key]

@@ -10,7 +10,7 @@ and is negative since 2021. Over 5 and 20 days there is nothing worth trading. *
 
 Script: [`research/insider_study.py`](../research/insider_study.py) (the run command is in
 [research/README.md](../research/README.md)). Related: [data-sources.md](data-sources.md) (why SEC data and not the
-aggregator sites), [anomaly-scanner.md](anomaly-scanner.md) (the same event-study method).
+aggregator sites).
 
 ## Data
 
@@ -32,7 +32,7 @@ aggregator sites), [anomaly-scanner.md](anomaly-scanner.md) (the same event-stud
 
 ## Method
 
-Same as `research/event_study.py`.
+Same as the earlier event study.
 
 - **Qualifying purchase**:
   - an original Form 4 (4/A amendments dropped), code P (open-market purchase), non-derivative, acquired;

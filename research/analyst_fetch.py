@@ -24,7 +24,7 @@ RAW = Path("data/analyst_raw")
 def samples():
     s = get_settings()
     uni_all = load_universe(s.data_dir)
-    uni = [u["symbol"] for u in uni_all]                     # same list event_study.py samples from (incl. ETFs)
+    uni = [u["symbol"] for u in uni_all]                     # same list the event study sampled from (incl. ETFs)
     etfs = {u["symbol"] for u in uni_all if u.get("is_etf")}
     a = representative_sample(uni, 80)
     b = representative_sample([x for x in uni if x not in a], 80, seed=29)

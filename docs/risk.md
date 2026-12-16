@@ -70,8 +70,8 @@ same path automatically.
 ## Standby (pause all bots)
 
 `POST /api/standby {"on": true}` (dashboard "Pause bots"): every agent loop is held: manager, scanners, research
-(the only Claude caller, so no tokens), forecast, price stream, watchdog and all strategy agents. Persisted as the
+(the only Claude caller, so no tokens), forecast, price stream and all strategy agents. Persisted as the
 `standby` setting, so a restart comes back paused. It is separate from the kill switch and from per-bot pauses:
-waking (`{"on": false}`) triggers every agent once and never resumes a bot paused by the user or the watchdog, nor
+waking (`{"on": false}`) triggers every agent once and never resumes a bot paused by the user, nor
 lifts the kill switch. Manual "Run now" returns 409 while paused. **Open positions are not monitored in standby**
 (stops are checked on price updates), so close them with the kill switch first if that matters.

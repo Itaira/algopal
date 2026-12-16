@@ -99,7 +99,7 @@ class BacktestEngine:
         self.window = window or default_window(strategy)
         self.sentiment = sentiment or (lambda s: 0.0)
         self.max_new = max_new_per_bar
-        self.entry_filter = entry_filter  # optional (signal, bars) -> bool veto, e.g. the anomaly veto
+        self.entry_filter = entry_filter  # optional (signal, bars) -> bool veto
         self.protections = protections    # optional risk.protections.Protections (cooldown, stoploss guard...)
         # annual interest on idle cash: a constant or a dated series (T-bill history), credited per calendar day
         self.cash_yield = cash_yield

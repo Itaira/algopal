@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..anomaly.veto import AnomalyVeto
 from ..config import get_settings
 from ..risk.protections import ProtectionConfig, Protections
 from ..data.fake_provider import FakeProvider
@@ -51,7 +50,7 @@ def parse_params(text: str | None) -> dict:
 
 def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | None, profile: RiskProfile,
             out_dir: Path, walk: bool = True, interval: str | None = None, params: dict | None = None,
-            tag: str = "", anomaly_veto: float | None = None, protections: str | None = None,
+            tag: str = "", protections: str | None = None,
             intraday_days: int | None = None) -> dict:
     strat = get_strategy(key, **(params or {}))
     settings = get_settings()
@@ -70,12 +69,11 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
     trade_bars = {s: df for s, df in bars.items() if s in symbols}
     rates = cash.cash_yield_for(provider, years if strat.timeframe == "daily" else 1, settings.cash_yield,
                                 history=settings.cash_yield_history and not isinstance(provider, FakeProvider))
-    veto = AnomalyVeto(anomaly_veto) if anomaly_veto is not None and strat.timeframe == "daily" else None
     pcfg = ProtectionConfig.from_spec(protections)
     prot = Protections(pcfg) if pcfg.active else None
     rep = BacktestEngine(strat, trade_bars, profile, regime=regime, slippage=settings.slippage_pct,
                          commission=settings.commission_per_share, min_commission=settings.min_commission,
-                         entry_filter=veto, protections=prot, cash_yield=rates).run()
+                         protections=prot, cash_yield=rates).run()
     payload = rep.to_dict()
     try:
         bar = None if strat.timeframe == "daily" else pd.Timedelta(minutes=int((interval or strat.timeframe).rstrip("m")))
@@ -85,8 +83,6 @@ def run_one(key: str, provider, repo: Repo, years: int, symbols: list[str] | Non
         payload["benchmark_equity"] = {k: rep.points(v) for k, v in curves.items()}
     except Exception as e:  # noqa: BLE001
         log.warning("%s: benchmarks unavailable: %s", key, e)
-    if veto is not None:
-        payload["anomaly_veto"] = veto.summary()
     if prot is not None:
         payload["protections"] = prot.summary()
     payload["monte_carlo"] = monte_carlo.trade_bootstrap(rep.trades["ret"].tolist() if len(rep.trades) else [])
@@ -201,8 +197,6 @@ def main(argv=None):
     r.add_argument("--protections", default=None,
                    help='freqtrade-style protections: presets cooldown, slguard, lowprofit, all (join with +), '
                         'or overrides like "cooldown_bars=3,lp_limit=4"')
-    r.add_argument("--anomaly-veto", type=float, default=None,
-                   help="skip entries whose stock's anomaly risk is at least this value (daily bots), e.g. 0.6")
     b = sub.add_parser("bias", help="look-ahead and warm-up bias checks (after freqtrade's analysis tools)")
     b.add_argument("--strategy", default="all")
     b.add_argument("--dates", type=int, default=60)
@@ -237,7 +231,7 @@ def main(argv=None):
     for k in keys:
         try:
             run_one(k, provider, repo, args.years, symbols, profile, Path(args.out), interval=args.interval,
-                    params=parse_params(args.params), tag=args.tag, anomaly_veto=args.anomaly_veto,
+                    params=parse_params(args.params), tag=args.tag,
                     protections=args.protections, intraday_days=args.days)
         except Exception as e:
             log.exception("backtest %s failed", k)

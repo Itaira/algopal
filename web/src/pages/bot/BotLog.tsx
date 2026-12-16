@@ -1,5 +1,4 @@
 import "../../styles/bot.css";
-import { WatchdogBotCard } from "../../components/Watchdog";
 import { useApi } from "../../lib/api";
 import type { LogLine, Signal } from "../../lib/types";
 import { localDateTime, price } from "../../lib/format";
@@ -21,7 +20,6 @@ export function BotLog({ id, withSignals }: { id: string; withSignals: boolean }
   ];
   return (
     <>
-      {withSignals && <WatchdogBotCard id={id} />}
       {withSignals && (
         <Card title="Signals" sub="Setups this bot found, and what happened to each" flush className="rise">
           {signalsError ? <div style={{ padding: "0 22px 16px" }}><ErrorBox error={signalsError} what="signals" /></div>

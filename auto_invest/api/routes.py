@@ -447,26 +447,6 @@ async def run_backtest(body: BacktestRequest, request: Request):
     return _json_safe(results)
 
 
-@router.get("/watchdog")
-def get_watchdog(request: Request):
-    """Behaviour watchdog (anomaly detection) for every bot: risk, level, reasons, model, history."""
-    wd = _orch(request).watchdog
-    return dict(results=wd.results, last_run=wd.last_run_at, interval=wd.interval_s,
-                auto_pause=_orch(request).settings.watchdog_auto_pause,
-                levels=dict(watch=0.3, alert=0.75, critical=0.9))
-
-
-@router.get("/watchdog/{key}")
-def get_watchdog_bot(key: str, request: Request):
-    orch = _orch(request)
-    if key not in orch.strategies:
-        raise HTTPException(404, f"unknown strategy {key}")
-    backtests = {b["strategy"]: b for b in _repo(request).get_backtests()}
-    rep = orch.watchdog.check(key, backtests.get(key))
-    orch.watchdog.results[key] = rep
-    return rep
-
-
 @router.get("/roadmap")
 def get_roadmap():
     """The profitability checklist parsed from docs/profitability-roadmap.md (the file is the source of truth)."""
